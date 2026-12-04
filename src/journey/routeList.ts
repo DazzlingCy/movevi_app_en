@@ -1,6 +1,11 @@
 import type { RouteCategory } from '../data/routeCategories';
+import type { JourneyCity } from './types';
 
 const CATEGORY_ORDER: RouteCategory[] = ["Nature", "History", "Culture", "Local Life"];
+
+export function getCityRouteSequence(city: Pick<JourneyCity, 'routes'>) {
+  return [...city.routes].sort((a, b) => a.order - b.order);
+}
 
 export function groupCityRoutes<T extends {category:RouteCategory}>(routes:readonly T[]) {
   return CATEGORY_ORDER.map(category=>({category,routes:routes.filter(route=>route.category===category)}))

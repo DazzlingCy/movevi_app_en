@@ -1,0 +1,287 @@
+.page {
+  composes: theme from './BenefitsTheme.module.css';
+  --exchange-gutter: 20px;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--benefits-paper);
+  color: var(--benefits-ink);
+}
+
+.screen { display: flex; flex-direction: column; height: 100%; }
+
+.nav {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  flex: none;
+  padding: max(6px, env(safe-area-inset-top, 0px)) 10px 6px;
+  border-bottom: 1px solid var(--benefits-line);
+  background: #fff;
+}
+
+.nav h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 750;
+  text-align: center;
+}
+
+.iconButton {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.flow {
+  --step-icon-size: 34px;
+  --step-gap: 10px;
+  margin: 0;
+  padding: 4px var(--exchange-gutter);
+  border-bottom: 1px solid var(--benefits-line);
+  background: #fffaf2;
+  list-style: none;
+}
+
+.flow li {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--step-icon-size) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--step-gap);
+  min-height: 56px;
+  padding-block: 6px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.flow li + li::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: calc(var(--step-icon-size) + var(--step-gap)) 0;
+  border-top: 1px solid var(--benefits-line);
+  content: '';
+}
+
+.flow strong { font-weight: 700; }
+.flowCopy { grid-column: 2 / -1; min-width: 0; }
+.flowCopy p { margin: 3px 0 0; color: var(--benefits-muted); font-size: 12px; }
+.flowCopy b { color: var(--benefits-gold); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.stepIcon {
+  display: grid;
+  width: var(--step-icon-size);
+  height: var(--step-icon-size);
+  place-items: center;
+  border-radius: 8px;
+  background: var(--benefits-sand-soft);
+  color: var(--benefits-sand);
+}
+.flow li + li .stepIcon { background: var(--benefits-gold-soft); color: var(--benefits-gold); }
+
+.textButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--benefits-accent);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.collection {
+  padding: 10px var(--exchange-gutter) 16px;
+  border-bottom: 1px solid var(--benefits-line);
+  background: #fff;
+}
+
+.sectionHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 44px;
+  margin-bottom: 6px;
+}
+
+.sectionHeading h2 { margin: 0; font-size: 16px; font-weight: 750; }
+.sectionHeading h2 span { margin-inline-start: 4px; color: var(--benefits-muted); font-size: 12px; font-weight: 600; }
+
+.medalGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.medalButton, .historyMedal {
+  position: relative;
+  display: grid;
+  grid-template-rows: 46px auto;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-height: 86px;
+  padding: 9px 5px 7px;
+  border: 1px solid var(--benefits-line);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  text-align: center;
+}
+.medalButton { cursor: pointer; }
+.medalButton[aria-pressed='true'] { border-color: #dfbf87; background: #fff9ef; }
+
+.medalCoin {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid #d6ad61;
+  border-radius: 50%;
+  background: var(--benefits-gold-soft);
+  color: var(--benefits-gold);
+}
+.medalCoin > :is(img, div) { width: 100%; height: 100%; object-fit: cover; }
+.medalName { min-width: 0; max-width: 100%; font-size: 11px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+
+.medalCheck {
+  position: absolute;
+  inset: 5px 5px auto auto;
+  display: grid;
+  width: 15px;
+  height: 15px;
+  place-items: center;
+  border: 1px solid #b3a297;
+  border-radius: 4px;
+  background: #fff;
+  color: #fff;
+}
+.medalCheck svg { visibility: hidden; }
+.medalButton[aria-pressed='true'] .medalCheck { border-color: var(--benefits-accent); background: var(--benefits-accent); }
+.medalButton[aria-pressed='true'] .medalCheck svg { visibility: visible; }
+
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 88px;
+  padding: 8px;
+  border: 1px dashed #e8dbcb;
+  border-radius: 8px;
+  background: var(--benefits-paper);
+  color: var(--benefits-muted);
+  text-align: center;
+  font-size: 13px;
+}
+
+.empty p { margin: 0; }
+.history { margin: 4px var(--exchange-gutter) 12px; border-bottom: 1px solid var(--benefits-line); }
+
+.history summary {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(0, auto) 15px;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 48px;
+  padding: 7px 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.history summary span { color: var(--benefits-muted); font-size: 12px; text-align: end; overflow-wrap: anywhere; }
+.history summary svg { color: var(--benefits-muted); }
+.history summary svg:first-child { color: var(--benefits-gold); }
+.history summary::-webkit-details-marker { display: none; }
+.history[open] summary svg:last-child { rotate: 90deg; }
+.history[open] .medalGrid { padding-bottom: 8px; }
+.history .empty { min-height: 60px; margin-bottom: 8px; }
+
+.footer {
+  flex: none;
+  padding: 9px var(--exchange-gutter) max(12px, env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--benefits-line);
+  background: #fff;
+}
+.error { margin: 0 0 6px; color: var(--benefits-accent); font-size: 12px; text-align: center; }
+
+.primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--benefits-accent);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.primary:disabled { background: var(--benefits-sand-soft); color: var(--benefits-muted); cursor: default; }
+.page :is(button, summary):focus-visible { outline: 2px solid var(--benefits-accent); outline-offset: 2px; }
+.primary:not(:disabled):hover { background: var(--benefits-accent-active); }
+.iconButton:hover, .history summary:hover { background: var(--benefits-hover); }
+.textButton:hover { text-decoration: underline; }
+
+.backdrop:global(.modal-backdrop) { z-index: 3; align-items: center; justify-content: center; padding: 16px; }
+.dialog:global(.modal-sheet) {
+  width: min(100%, 340px);
+  padding: 20px;
+  border: 1px solid var(--benefits-line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--benefits-ink);
+}
+.dialog:global(.modal-sheet)::before { content: none; }
+.dialog h2 { margin: 0; font-size: 18px; font-weight: 750; }
+.rules {
+  max-height: 55dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 12px 0 16px;
+  color: var(--benefits-muted);
+}
+.rules p { margin: 0; font-size: 14px; line-height: 1.6; }
+.rules p + p { margin-top: 8px; }
+
+@media (max-width: 360px) {
+  .page { --exchange-gutter: 14px; }
+}

@@ -1,17 +1,17 @@
-import { periodOpen, weekendPeriod } from '../../journey/weekendRelay';
+import { weekendPeriod } from '../../journey/weekendRelay';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowRight, BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, ClipboardList,
   Clock3, Compass, Flame, Footprints, GalleryHorizontalEnd, Globe2, Headphones, LockKeyhole, Mail, Map, MapPin,
   LogOut, Medal, MessageSquare, MonitorSmartphone, Navigation, Pause, Play, RotateCcw, Route,
-  Settings, Sparkles, SquarePen, Target, Trophy, UserRound, UsersRound, Wallet, Wifi, WifiOff, X
+  Settings, SlidersHorizontal, Sparkles, SquarePen, Target, Trophy, UserRound, UsersRound, Wallet, Wifi, WifiOff, X
 } from 'lucide-react';
 import { CITIES, type CityData } from '../../data/cities';
 import { getRouteCover } from '../../data/routeCovers';
 import { getCityRouteReleaseDate, getJourneyCity, getJourneyRoute, hasPublishedCityRoutes, JOURNEY_SEQUENCE } from '../../journey/data';
 import {
-  createDemoJourneyState, createGuestJourneyState, getCandidateCityIds, getCityPlanTotals, getCityStatus,
+  createPrototypeJourneyState, createGuestJourneyState, getCandidateCityIds, getCityPlanTotals, getCityStatus,
   getCompletedRouteIds, getCountryLevelProgress, getHomeJourneyCityIds, getJourneyTotals, getOpenRouteCount, getRouteStatus, journeyReducer
 } from '../../journey/state';
 import type { JourneyCity, JourneyRoute, JourneyState, RunResult } from '../../journey/types';
@@ -24,24 +24,50 @@ import MedalLotteryView from '../MedalLotteryView';
 import OnlineSupportView from '../OnlineSupportView';
 import MyDevicesView from '../MyDevicesView';
 import DeviceConnectedPrompt from '../DeviceConnectedPrompt';
-import { resolveLocalImage } from '../../lib/localImages';
+import { resolveCityCover, resolveLocalImage, resolveRecommendationCover } from '../../lib/localImages';
 import RouteDetailView from '../RouteDetailView';
 import RunPlaybackView from '../RunPlaybackView';
 import TeamRelayView from '../TeamRelayView';
 import { usePuzzleTeam } from '../../journey/usePuzzleTeam';
 import { getPuzzlePreviewMode } from '../../journey/puzzleDemo';
 import { createCarouselSettler, hasMeaningfulCarouselScroll } from '../../journey/homeCarousel';
-import { periodParticipation, ownPieces, puzzleComplete, type PuzzleRoute } from '../../journey/puzzleTeam';
+import { periodParticipation, puzzleComplete, puzzleAllPieces, canRunPuzzleRoute, duoGoalComplete, sharedPuzzleRoute, type PuzzlePiece, type PuzzleRoute } from '../../journey/puzzleTeam';
 import WeightLossPlanView from '../WeightLossPlanView';
 import WeekendMedleyView from '../WeekendMedleyView';
 import Modal from './Modal';
 import type { AuthUser } from '../../lib/auth';
+
+import { FIRST_CITY_REWARDS, formatRewardCents, loadFirstCityRewards, restoreFirstCityJourney } from '../../journey/firstCityRewards';
+import { useFirstCityRewards } from '../../journey/useFirstCityRewards';
+import FirstCityRewardsView from '../FirstCityRewardsView';
+import { getPuzzleSceneRoute, getPuzzleScenes, isPuzzleScene } from '../../journey/puzzleScenes';
+import CoinRewardBadge from '../CoinRewardBadge';
+import HundredCitiesView from '../HundredCitiesView';
+import MileageTeamView, { type MileageChoice } from '../MileageTeamView';
+import { findMileageMode, mileageModes } from '../../journey/mileageTeamTargets';
+import { mileageGrantId, type MileageTarget } from '../../journey/mileageTeams';
+import { useMileageTeam, type MileageRunSession } from '../../journey/useMileageTeam';
+import { DailyGoalEditor } from './HomeRunElements';
+import { useDailyExercise } from '../../journey/useDailyExercise';
+import { exerciseDay } from '../../journey/dailyExercise';
+import { isCoinRouteComplete, type CoinExerciseEvidence } from '../../journey/coinRewards';
+import { useCoinRewards } from '../../journey/useCoinRewards';
+import { getDailyRouteRecommendations } from '../../journey/routeRecommendations';
+import DailyRouteRecommendationsView from '../DailyRouteRecommendationsView';
+import RunSceneView from '../RunSceneView';
+import { CITY_CARD_MODE_LABEL, getSceneContentRoute, runSceneImage, type RunSceneMode, type SceneContent } from '../../journey/runScenes';
+import type { RunSpeed } from '../../journey/runSpeed';
+import { defaultRunExperience, getRunModeExperience, type RunMusicTrack } from '../../journey/runModeExperience';
+import { chooseRunScenePreview, type RunSceneChoice } from '../../journey/runSceneTags';
+import RunSceneContentView from '../RunSceneContentView';
+import './JourneyReview.css';
 
 const JourneyGlobe = lazy(() => import('./JourneyGlobe'));
 
 const JOURNEY_CITY_SEQUENCE: JourneyCity[] = JOURNEY_SEQUENCE
   .map(cityId => getJourneyCity(cityId))
   .filter((city): city is JourneyCity => Boolean(city));
+const PUBLISHED_CITY_IDS = JOURNEY_SEQUENCE.filter(hasPublishedCityRoutes);
 
 const CITY_CONTINENT_FILTERS = ["All", "Asia", "Europe", "Africa", "North America", "South America", "Oceania", "Antarctica"] as const;
 type CityContinentFilter = (typeof CITY_CONTINENT_FILTERS)[number];
@@ -144,7 +170,7 @@ const getRouteListOpenCount = (state: JourneyState, cityId: string) => {
   return getOpenRouteCount(completedCount);
 };
 
-const toLegacyRouteItem = (route: JourneyRoute, state: JourneyState): CityRouteListItem => {
+const toLegacyRouteItem = (route: JourneyRoute, state: JourneyState, fromRecommendation = false): CityRouteListItem => {
   const status = getRouteStatus(state, route.cityId, route.id);
   return {
     title: route.name,
@@ -156,9 +182,15 @@ const toLegacyRouteItem = (route: JourneyRoute, state: JourneyState): CityRouteL
     spots: route.landmarks.join(' — '),
     intro: route.description,
     isCompleted: status === 'completed',
-    isUnlocked: status !== 'locked'
+    isUnlocked: fromRecommendation || status !== 'locked'
   };
 };
+
+const toSceneRouteItem = (route: JourneyRoute, scene: SceneContent, state: JourneyState): CityRouteListItem => ({
+  ...toLegacyRouteItem(route, state, true),
+  coverImage: runSceneImage(scene),
+  ...(scene.preview ? { rating: '暂无', runnerCount: 0 } : {}),
+});
 
 function TreadmillIcon({ connected = true }: { connected?: boolean }) {
   return (
@@ -200,6 +232,7 @@ function ProgressSegments({ completed, showRunner = false }: { completed: number
 }
 
 interface HomePageProps {
+  onRunScenes: () => void;
   state: JourneyState;
   city: JourneyCity;
   deviceConnected: boolean;
@@ -214,14 +247,23 @@ interface HomePageProps {
   isGuest: boolean;
 }
 
-type LegacyFeature = 'onlineSupport' | 'weightLossPlan' | 'leaderboard' | 'level' | 'medalLottery' | 'weekendMedley' | 'teamRelay';
-
 type WeightRouteTarget = {
   cityId: string;
   routeIndex: number;
   image: string;
   day: number;
 };
+
+const PUZZLE_SCENES = getPuzzleScenes();
+const MILEAGE_MODE_CHOICES: MileageChoice[] = mileageModes.map(({mode,group})=>({
+  kind:'mode', id:mode.id, name:mode.label, group, image:runSceneImage(mode.entries[0]),
+  routes:mode.entries.flatMap(entry=>{
+    const route=getSceneContentRoute(entry);
+    return route?[{ routeId:route.id,title:route.name,image:runSceneImage(entry),distanceKm:route.distanceKm,minutes:route.durationMinutes }]:[];
+  }),
+}));
+
+type LegacyFeature = 'wallet' | 'weightLossPlan' | 'onlineSupport' | 'firstCityRewards' | 'leaderboard' | 'level' | 'medalExchange' | 'hundredCities' | 'weekendMedley' | 'teamRelay' | 'duoRelay';
 
 type ActivityRouteTarget = {
   source: 'medley';
@@ -233,10 +275,131 @@ type ActivityRouteTarget = {
   cityId: string;
   routeIndex: number;
   image: string;
-  taskId: string;
+  puzzleRoute: PuzzleRoute;
+  scene?: SceneContent;
 };
 
-function HomePage({ state, city, deviceConnected, onRoutes, onBrowseCity, onSelectNextCity, focusNextStation, onNextStationFocused, onDevice, onLegacyFeature, onCarouselEnd, isGuest }: HomePageProps) {
+function HomeRunModeButton({ modeName, onClick }: { modeName?: string; onClick: () => void }) {
+  const label = modeName ?? '随时运动';
+  const characters = Array.from(label.replace(/\s/g, ''));
+  const scrolls = characters.length > 4;
+  return (
+    <button className="home-run-mode-entry" type="button" data-mode-selected={modeName ? true : undefined} aria-label={modeName ? `随时运动：${modeName}，切换模式` : '随时运动'} aria-haspopup="dialog" title={modeName ? `切换运动模式（${modeName}）` : '随时运动'} onClick={onClick}>
+      <SlidersHorizontal aria-hidden="true" />
+      <span className="home-run-mode-label" data-scroll={scrolls || undefined} aria-hidden="true">
+        {scrolls ? (
+          <span className="home-run-mode-label__track">
+            {characters.map((character, index) => <span key={index}>{character}</span>)}
+          </span>
+        ) : label}
+      </span>
+    </button>
+  );
+}
+
+function HomeCityListButton({ hasNewCity, label = CITY_CARD_MODE_LABEL, controls, onPointerDown, onClick }: {
+  hasNewCity: boolean;
+  label?: string;
+  controls?: string;
+  onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
+  onClick: () => void;
+}) {
+  return (
+    <button className="home-city-list-entry" type="button" lang="zh-CN" aria-label={label} aria-description={hasNewCity ? '有新开放的城市' : undefined} aria-controls={controls} onPointerDown={onPointerDown} onClick={onClick}>
+      <GalleryHorizontalEnd aria-hidden="true" /><span>{CITY_CARD_MODE_LABEL}</span>
+      {hasNewCity && <span className="city-new-badge home-city-list-entry__new" aria-hidden="true">NEW</span>}
+    </button>
+  );
+}
+
+function HomeQuickActions({ deviceConnected, onDevice, onLegacyFeature }: Pick<HomePageProps, 'deviceConnected' | 'onDevice' | 'onLegacyFeature'>) {
+  return (
+    <nav className="home-quick-actions" aria-label="首页快捷入口">
+      <button className="home-reward-chip" type="button" onClick={() => onLegacyFeature('firstCityRewards')} aria-label="打开新手任务">
+        <Flame /><span>奖励</span>
+      </button>
+      <button
+        className={`home-quick-action home-quick-action--device ${deviceConnected ? 'is-online' : 'is-offline'}`}
+        type="button"
+        onClick={onDevice}
+        aria-label="我的设备"
+        title="我的设备"
+      >
+        <TreadmillIcon connected={deviceConnected} />
+      </button>
+    </nav>
+  );
+}
+
+function CityVideoPreview({ src }: { src: string }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const frame = requestAnimationFrame(() => {
+      video.muted = true;
+      video.src = src;
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (!video.hasAttribute('src')) return;
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    };
+  }, [src]);
+
+  return (
+    <video
+      ref={videoRef}
+      className={`destination-card__video${playing ? ' is-ready' : ''}`}
+      autoPlay
+      muted
+      loop
+      playsInline
+      crossOrigin="anonymous"
+      disablePictureInPicture
+      tabIndex={-1}
+      aria-hidden="true"
+      onPlaying={() => setPlaying(true)}
+      onError={() => setPlaying(false)}
+    />
+  );
+}
+
+function HomeCityCover({ city, priority, className = 'destination-card__photo', video }: {
+  city: JourneyCity;
+  priority: 'high' | 'low';
+  className?: string;
+  video?: string;
+}) {
+  const [imageSettled, setImageSettled] = useState(false);
+  const [retryOriginal, setRetryOriginal] = useState(false);
+  const original = cityImageFor(city);
+  const cover = resolveCityCover(JOURNEY_CITY_IMAGES[city.id] ?? original, 'cover');
+
+  return (
+    <>
+      <img
+        className={className}
+        src={retryOriginal ? original : cover}
+        fetchPriority={priority}
+        decoding="async"
+        alt=""
+        onLoad={() => setImageSettled(true)}
+        onError={() => {
+          if (!retryOriginal && cover !== original) setRetryOriginal(true);
+          else setImageSettled(true);
+        }}
+      />
+      {imageSettled && video && <CityVideoPreview src={video} />}
+    </>
+  );
+}
+
+function HomePage({ state, city, deviceConnected, onRoutes, onBrowseCity, onSelectNextCity, focusNextStation, onNextStationFocused, onDevice, onLegacyFeature, onCarouselEnd, isGuest, onRunScenes }: HomePageProps) {
   const carouselRef = useRef<HTMLDivElement>(null);
   const cityVideoRef = useRef<HTMLVideoElement>(null);
   const hasAlignedCarouselRef = useRef(false);
@@ -250,9 +413,10 @@ function HomePage({ state, city, deviceConnected, onRoutes, onBrowseCity, onSele
   const mouseDragRef = useRef<{ pointerId: number; startX: number; scrollLeft: number; dragged: boolean; lastX: number; lastTime: number; velocity: number } | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const swipedRef = useRef(false);
-  const endGestureRef = useRef<{ x: number; y: number; atEnd: boolean } | null>(null);
+  const boundaryGestureRef = useRef<{ x: number; y: number; atStart: boolean; atEnd: boolean } | null>(null);
   const endNoticeTimeRef = useRef(-Infinity);
   const endWheelRef = useRef({ time: -Infinity, distance: 0, atEnd: false, notified: false });
+  const isAtCarouselStart = () => (carouselRef.current?.scrollLeft ?? Infinity) <= 4;
   const isAtCarouselEnd = () => {
     const rail = carouselRef.current;
     return !!rail && rail.scrollWidth > rail.clientWidth && rail.scrollLeft >= rail.scrollWidth - rail.clientWidth - 4;
@@ -263,12 +427,21 @@ function HomePage({ state, city, deviceConnected, onRoutes, onBrowseCity, onSele
     endNoticeTimeRef.current = now;
     onCarouselEnd();
   };
-  const finishEndGesture = (x: number, y: number) => {
-    const start = endGestureRef.current;
-    endGestureRef.current = null;
-    if (!start?.atEnd || !isAtCarouselEnd()) return;
-    const distance = start.x - x;
-    if (distance >= 48 && distance > Math.abs(start.y - y) * 1.2) notifyCarouselEnd();
+  const beginCarouselGesture = (x: number, y: number) => {
+    boundaryGestureRef.current = { x, y, atStart: isAtCarouselStart(), atEnd: isAtCarouselEnd() };
+  };
+  const finishCarouselGesture = (x: number, y: number) => {
+    const start = boundaryGestureRef.current;
+    boundaryGestureRef.current = null;
+    if (!start) return false;
+    const distance = x - start.x;
+    if (Math.abs(distance) <= Math.abs(y - start.y) * 1.4) return false;
+    if (start.atEnd && isAtCarouselEnd() && distance <= -48) notifyCarouselEnd();
+    if (!start.atStart || !isAtCarouselStart() || distance < 56) return false;
+    swipedRef.current = true;
+    window.setTimeout(() => { swipedRef.current = false; }, 180);
+    onRunScenes();
+    return true;
   };
   const [videoNeedsTap, setVideoNeedsTap] = useState(false);
   const [candidateBatchIndex, setCandidateBatchIndex] = useState(0);
@@ -456,6 +629,10 @@ function HomePage({ state, city, deviceConnected, onRoutes, onBrowseCity, onSele
   const handleCarouselKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
+    if (event.key === 'ArrowLeft' && isAtCarouselStart()) {
+      if (!event.repeat) onRunScenes();
+      return;
+    }
     if (event.key === 'ArrowRight' && isAtCarouselEnd()) {
       if (!event.repeat) notifyCarouselEnd();
       return;
@@ -468,7 +645,7 @@ function HomePage({ state, city, deviceConnected, onRoutes, onBrowseCity, onSele
   const handleCarouselPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     holdCarouselBrowsing();
     if (event.pointerType !== 'mouse' || event.button !== 0) return;
-    endGestureRef.current = { x: event.clientX, y: event.clientY, atEnd: isAtCarouselEnd() };
+    beginCarouselGesture(event.clientX, event.clientY);
     mouseDragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -508,9 +685,10 @@ function HomePage({ state, city, deviceConnected, onRoutes, onBrowseCity, onSele
   };
 
   const finishCarouselPointerDrag = (event: PointerEvent<HTMLDivElement>) => {
+    let openedRunScenes = false;
     if (event.pointerType === 'mouse') {
-      if (event.type === 'pointerup') finishEndGesture(event.clientX, event.clientY);
-      else endGestureRef.current = null;
+      if (event.type === 'pointerup') openedRunScenes = finishCarouselGesture(event.clientX, event.clientY);
+      else boundaryGestureRef.current = null;
     }
     event.currentTarget.classList.remove('is-dragging');
     const drag = mouseDragRef.current;
@@ -527,6 +705,12 @@ function HomePage({ state, city, deviceConnected, onRoutes, onBrowseCity, onSele
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
     mouseDragRef.current = null;
+
+    if (openedRunScenes) {
+      carouselSettlerRef.current?.cancel();
+      setCarouselBrowsing(false);
+      return;
+    }
 
     if (drag.dragged) {
       swipedRef.current = true;
@@ -650,14 +834,17 @@ function HomePage({ state, city, deviceConnected, onRoutes, onBrowseCity, onSele
       <header className="home-commandbar">
         <div className="home-commandbar-title">
           <h1>Where to today?</h1>
-          <button className="home-city-list-entry" type="button" aria-label="Browse the list of cities" aria-controls="home-city-carousel" onPointerDown={handleCtaPointerDown} onClick={()=>{scheduleNearestCitySelection();carouselRef.current?.focus({preventScroll:true});}}>
-            <GalleryHorizontalEnd aria-hidden="true"/><span>All Cities</span>
-          </button>
+          <div className="home-destination-actions">
+            <HomeRunModeButton onClick={onRunScenes} />
+            <button className="home-city-list-entry" type="button" lang="zh-CN" aria-controls="home-city-carousel" onPointerDown={handleCtaPointerDown} onClick={()=>{scheduleNearestCitySelection();carouselRef.current?.focus({preventScroll:true});}}>
+              <GalleryHorizontalEnd aria-hidden="true"/><span>{CITY_CARD_MODE_LABEL}</span>
+            </button>
+          </div>
         </div>
         <nav className="home-quick-actions" aria-label="Home shortcuts">
-          <button className="home-reward-chip" type="button" onClick={() => onLegacyFeature('weightLossPlan')} aria-label="Open daily check-in">
+          <button className="home-reward-chip" type="button" onClick={() => onLegacyFeature('firstCityRewards')} aria-label="打开首城奖励">
             <Flame />
-            <span>Daily Check-In</span>
+            <span lang="zh-CN">奖励</span>
           </button>
           <button
             className={`home-quick-action home-quick-action--device ${deviceConnected ? 'is-online' : 'is-offline'}`}
@@ -686,14 +873,20 @@ function HomePage({ state, city, deviceConnected, onRoutes, onBrowseCity, onSele
           onPointerCancel={finishCarouselPointerDrag}
           onTouchStart={event => {
             const touch = event.touches[0];
-            endGestureRef.current = event.touches.length === 1 && touch
-              ? { x: touch.clientX, y: touch.clientY, atEnd: isAtCarouselEnd() } : null;
+            if (event.touches.length === 1 && touch) beginCarouselGesture(touch.clientX, touch.clientY);
+            else boundaryGestureRef.current = null;
           }}
           onTouchEnd={event => {
             const touch = event.changedTouches[0];
-            if (touch) finishEndGesture(touch.clientX, touch.clientY);
+            if (touch && finishCarouselGesture(touch.clientX, touch.clientY)) {
+              carouselSettlerRef.current?.cancel();
+              setCarouselBrowsing(false);
+            } else if (carouselRef.current?.classList.contains('is-browsing')) armCarouselSettle();
           }}
-          onTouchCancel={() => { endGestureRef.current = null; }}
+          onTouchCancel={() => {
+            boundaryGestureRef.current = null;
+            if (carouselRef.current?.classList.contains('is-browsing')) armCarouselSettle();
+          }}
           onWheel={event => {
             const now = performance.now();
             const wheel = endWheelRef.current;
@@ -751,7 +944,7 @@ function HomePage({ state, city, deviceConnected, onRoutes, onBrowseCity, onSele
               <Fragment key={item.id}>
                 <section className={`destination-journey-card${item.id === city.id ? ' is-active' : ' is-side'}`} data-city-id={item.id} key={item.id} style={cityStyle(item)} aria-label={`${item.name}，${itemLabel}`} onClick={() => handleCityCardClick(item.id)}>
                   <div className="destination-card">
-                    <img className="destination-card__photo" src={cityImageFor(item)} alt="" aria-hidden="true" />
+                    <HomeCityCover city={item} priority={item.id === city.id ? 'high' : 'low'} />
                     {itemStatus === 'current' && item.id === city.id && cityVideoFor(item) && (
                       <>
                         <video
@@ -809,7 +1002,7 @@ function HomePage({ state, city, deviceConnected, onRoutes, onBrowseCity, onSele
                       <div>
                         <span className="destination-card__kicker"><MapPin /> {itemLabel}</span>
                         <h2>{item.name}</h2>
-                        <p><span>{item.countryName}</span><i aria-hidden="true">·</i>{item.englishName}</p>
+                        <p><span>{item.countryName}</span></p>
                       </div>
                       <span className="destination-card__runners"><UsersRound aria-hidden="true" />{(CITY_RUNNER_COUNTS[item.id] ?? 1000).toLocaleString('en-US')} runners</span>
                     </div>
@@ -1486,26 +1679,24 @@ function FirstJourneyExperience({ selectedId, currentCity, currentCityCompletedR
 
 type PrimaryTab = 'home' | 'world' | 'activity' | 'profile';
 const SHOW_EVENTS_TAB = false;
+const SHOW_FIRST_JOURNEY_GUIDE = false;
 
 function BottomNavigation({ active, onChange }: { active: PrimaryTab; onChange: (tab: PrimaryTab) => void }) {
   const items = [
     { id: 'home' as const, label: 'Home', icon: Compass },
-    { id: 'world' as const, label: "World", icon: Globe2 },
-    ...(SHOW_EVENTS_TAB ? [{ id: 'activity' as const, label: 'Events', icon: CalendarDays }] : []),
+    { id: 'world' as const, label: 'World', icon: Globe2 },
+    { id: 'activity' as const, label: '福利', icon: CalendarDays },
     { id: 'profile' as const, label: 'Profile', icon: UserRound }
   ];
   return (
-    <nav
-      className={`bottom-nav${active === 'home' ? ' bottom-nav--home' : ''}`}
-      aria-label="Main Navigation"
-      style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
-    >
+    <nav className={`bottom-nav${active === 'home' ? ' bottom-nav--home' : active === 'activity' ? ' bottom-nav--benefits' : ''}`} aria-label="Main Navigation">
       {items.map(item => {
         const Icon = item.icon;
         const selected = active === item.id;
+        const showRewardBadge = item.id === 'activity' && !selected;
         return (
           <button key={item.id} type="button" className={selected ? 'is-active' : ''} aria-current={selected ? 'page' : undefined} onClick={() => onChange(item.id)}>
-            <span><Icon /></span><small>{item.label}</small>
+            <span><Icon aria-hidden="true" />{showRewardBadge && <b className="bottom-nav__reward-badge" aria-hidden="true">领奖励</b>}</span><small>{item.label}</small>
           </button>
         );
       })}
@@ -1523,18 +1714,64 @@ function UtilityPanel({ mode, user, deviceConnected, manualReducedMotion, onTogg
 }
 
 export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: AuthUser | null; onSignOut: () => void; onRequireAuth: () => void }) {
+
+  const runMusicRef = useRef<HTMLAudioElement>(null);
+  const startRunMedia = (track = defaultRunExperience.track) => {
+    const audio = runMusicRef.current;
+    if (audio && track) {
+      const source = `${import.meta.env.BASE_URL}audio/${track.file}`;
+      if (audio.getAttribute('src') === source) audio.currentTime = 0;
+      else audio.src = source;
+      void audio.play().catch(() => {
+        // The playback screen can retry music if autoplay is blocked.
+      });
+    }
+  };
   const {enabled:puzzleDemo,openOnLoad:puzzleDeepLink}=getPuzzlePreviewMode(window.location.search);
-  const [state, dispatch] = useReducer(journeyReducer, undefined, user ? createDemoJourneyState : createGuestJourneyState);
-  const previousUserRef = useRef(user);
+  const accountId = user?.id;
+  const [guestGate, setGuestGate] = useState<string | null>(null);
+  const coinRewards = useCoinRewards(accountId);
+  const [coinReceipt, setCoinReceipt] = useState<{ id: string; coins: number } | null>(null);
+  useEffect(() => {
+    if (!coinReceipt) return;
+    const timer = window.setTimeout(() => setCoinReceipt(null), 2800);
+    return () => window.clearTimeout(timer);
+  }, [coinReceipt]);
+  const dailyExercise = useDailyExercise(accountId);
+  const [dailyGoalOpen, setDailyGoalOpen] = useState(false);
+  const [firstCityInitial] = useState(() => loadFirstCityRewards(accountId));
+  const firstCityReturnRef = useRef(false);
+  const firstCityPreviewTaskRef = useRef<'activation' | 'firstRoute' | null>(null);
+  const exerciseSessionId = useRef<string | null>(null);
+  const recordCompletedExercise = (result: RunResult) => {
+    const id = exerciseSessionId.current;
+    if (!id) return;
+    exerciseSessionId.current = null;
+    dailyExercise.record(id, result);
+  };
+  const [state, dispatch] = useReducer(journeyReducer, firstCityInitial, initial => user ? restoreFirstCityJourney(initial) : createGuestJourneyState());
   const nextStationFocusTimerRef = useRef<number | null>(null);
-  const [isFirstUse, setIsFirstUse] = useState(!puzzleDeepLink && Boolean(user));
+  const [isFirstUse, setIsFirstUse] = useState(SHOW_FIRST_JOURNEY_GUIDE && !puzzleDeepLink && Boolean(user));
   const [firstCityChoiceId, setFirstCityChoiceId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<PrimaryTab>('home');
   const [homeCityId, setHomeCityId] = useState(state.currentCityId);
   const [cityListOpen, setCityListOpen] = useState(false);
   const [routeCityId, setRouteCityId] = useState<string | null>(null);
+  const [routeSuggestionSource, setRouteSuggestionSource] = useState<'daily' | null>(null);
+  const [scenePickerOpen, setScenePickerOpen] = useState(false);
+  const [selectedScene, setSelectedScene] = useState<RunSceneMode | null>(null);
+  const [sceneRoute, setSceneRoute] = useState<{ entry: SceneContent; route: JourneyRoute } | null>(null);
+  const [mileageRoute, setMileageRoute] = useState<{ route: JourneyRoute; image: string; entry?: SceneContent; modeId?: string } | null>(null);
+  const mileageScroll = useRef<{ teamId?: string; top: number }>();
+  const recommendationsOpen = routeSuggestionSource === 'daily';
+  const recommendationScrollTop = useRef(0);
+  const sceneRouteIndex = useRef(0);
+  const lastPreviewLead = useRef<string | undefined>(undefined);
+  const recommendationDay = exerciseDay();
+  const recommendations = getDailyRouteRecommendations(recommendationDay);
+  const [newCityIds, setNewCityIds] = useState(() => PUBLISHED_CITY_IDS.slice(-1));
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
-  const [runningRoute, setRunningRoute] = useState<{ cityId: string; routeId: string } | null>(null);
+  const [runningRoute, setRunningRoute] = useState<{ route: JourneyRoute; countsForJourney: boolean; scene?: SceneContent; categoryLabel?: string; musicTrack?: RunMusicTrack; speed?: RunSpeed; teamRun?: MileageRunSession } | null>(null);
   const [utilityMode, setUtilityMode] = useState<'device' | 'profile' | null>(null);
   const [deviceConnected, setDeviceConnected] = useState(false);
   const [startupConnectionSucceeded, setStartupConnectionSucceeded] = useState(false);
@@ -1542,10 +1779,19 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
   const [manualReducedMotion, setManualReducedMotion] = useState(false);
   const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
   const [focusNextStation, setFocusNextStation] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [guestGate, setGuestGate] = useState<string | null>(null);
-  const [legacyFeature, setLegacyFeature] = useState<LegacyFeature | null>(puzzleDeepLink?'teamRelay':null);
-  const [medalLotteryTickets, setMedalLotteryTickets] = useState(0);
+  const [notice, setToastNotice] = useState<{ message: string; placement?: 'centered' | 'above-nav' } | null>(null);
+  const setNotice = (message: string, placement?: 'centered' | 'above-nav') => {
+    setToastNotice(message ? { message, placement } : null);
+  };
+  const showBenefitsToast = (message: string) => setNotice(message, 'above-nav');
+  const [legacyFeature, setLegacyFeature] = useState<LegacyFeature | null>(user && puzzleDeepLink ? 'duoRelay' : null);
+  const mileageTeam = useMileageTeam(accountId, legacyFeature === 'teamRelay');
+  useEffect(()=>{
+    const grants=mileageTeam.snapshot?.grants;
+    if(grants?.some(grant=>!coinRewards.ledger.some(entry=>entry.id===mileageGrantId(grant.teamId)))){
+      void coinRewards.syncMileageGrants(grants);
+    }
+  },[mileageTeam.snapshot?.grants,coinRewards.ledger]);
   const [activityRoute, setActivityRoute] = useState<ActivityRouteTarget | null>(null);
   const [runningActivityRoute, setRunningActivityRoute] = useState<ActivityRouteTarget | null>(null);
   const [medleySelectedRouteIds, setMedleySelectedRouteIds] = useState<string[]>([]);
@@ -1556,21 +1802,32 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
   const [medleyActivityStarted, setMedleyActivityStarted] = useState(false);
   const [medleyCompletionRewardClaimed, setMedleyCompletionRewardClaimed] = useState(false);
   const puzzleSession = useRef<{ id: string; teamId: string; startedAt: number; slot: number; route: PuzzleRoute } | null>(null);
-  const puzzleCities = [...new Set([state.currentCityId, ...state.completedCityIds])].map(getJourneyCity)
+  const relayCities = [...new Set([state.currentCityId, ...state.completedCityIds])].map(getJourneyCity)
     .filter((c): c is JourneyCity => !!c && hasPublishedCityRoutes(c.id)).map(c => ({id:c.id,name:c.name,image:cityImageFor(c)}));
-  const puzzleRoutes: PuzzleRoute[] = puzzleCities.flatMap(c => getJourneyCity(c.id)!.routes
+  const cityRelayRoutes: PuzzleRoute[] = relayCities.flatMap(c => getJourneyCity(c.id)!.routes
     .filter(r => getRouteStatus(state,c.id,r.id) !== 'locked').map(r => ({ ...c, routeId:r.id, routeIndex:r.order,
       title:r.name, image:getRouteCover(c.name,r.order)?.src || c.image, distanceKm:r.distanceKm, minutes:r.durationMinutes })));
-  const puzzle = usePuzzleTeam(puzzleDemo,puzzleCities.filter(c=>puzzleRoutes.some(r=>r.id===c.id)));
+  const puzzleCities = [...relayCities, ...PUZZLE_SCENES.cities];
+  const puzzleRoutes = [...cityRelayRoutes, ...PUZZLE_SCENES.routes];
+  const mileageChoices: MileageChoice[] = [...MILEAGE_MODE_CHOICES, ...relayCities.flatMap(city=>{
+    const routes=cityRelayRoutes.filter(route=>route.id===city.id);
+    return routes.length?[{ ...city,kind:'city' as const,routes }]:[];
+  })];
+  const puzzle = usePuzzleTeam(Boolean(user) && puzzleDemo, puzzleCities.filter(c=>puzzleRoutes.some(r=>r.id===c.id)), accountId);
+  const firstCityRewards = useFirstCityRewards(firstCityInitial, state, deviceConnected, !isFirstUse, accountId);
+  const rewardCity = getJourneyCity(firstCityRewards.state.firstCityId ?? state.currentCityId)!;
   const [weightRoute, setWeightRoute] = useState<WeightRouteTarget | null>(null);
   const [runningWeightRoute, setRunningWeightRoute] = useState<WeightRouteTarget | null>(null);
   const [weightPlanStarted, setWeightPlanStarted] = useState(false);
   const [weightCompletedDays, setWeightCompletedDays] = useState<number[]>([]);
   const [weightRewardBoxes, setWeightRewardBoxes] = useState<number[]>([]);
-  const [weightOpenedRewardDays, setWeightOpenedRewardDays] = useState<number[]>([]);
+  const [weightOpenedRewardDays, setWeightOpenedRewardDays] = useState<number[]>(() => coinRewards.ledger.flatMap(entry => {
+    const match = /^check-in:day:(\d+)$/.exec(entry.id);
+    return entry.kind === 'review-cash-reward' && match ? [Number(match[1])] : [];
+  }));
   const [weightRewardHistory, setWeightRewardHistory] = useState<WeightPlanRewardRecord[]>([]);
-  const [activationClaimed, setActivationClaimed] = useState(false);
-  const [firstRouteClaimed, setFirstRouteClaimed] = useState(false);
+  const [activationClaimed, setActivationClaimed] = useState(() => coinRewards.ledger.some(entry => entry.id === 'check-in:activation'));
+  const [firstRouteClaimed, setFirstRouteClaimed] = useState(() => coinRewards.ledger.some(entry => entry.id === 'check-in:first-route'));
   const systemReducedMotion = useReducedMotion();
   const reduceMotion = Boolean(systemReducedMotion || manualReducedMotion);
   const currentCity = getJourneyCity(state.currentCityId)!;
@@ -1582,10 +1839,33 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
   const candidateCities = getCandidateCityIds(state).map(cityId => getJourneyCity(cityId)!).filter(Boolean);
   const effectiveCandidateId = selectedCandidateId ?? candidateCities[0]?.id ?? '';
 
+  const connectPreviewDevice = () => {
+    setDeviceConnected(true);
+    setStartupConnectionSucceeded(true);
+    setDeviceConnectionAcknowledged(false);
+  };
+
   useEffect(() => {
-    if (!previousUserRef.current && user) dispatch({ type: 'RESET_DEMO' });
-    previousUserRef.current = user;
-  }, [user]);
+    if (state.currentPage !== 'travel' || !state.pendingNextCityId) return;
+    const timer = window.setTimeout(() => {
+      dispatch({ type: 'ARRIVE_NEXT_CITY' });
+      setActiveTab('home');
+    }, reduceMotion ? 250 : 2200);
+    return () => window.clearTimeout(timer);
+  }, [reduceMotion, state.currentPage, state.pendingNextCityId]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setToastNotice(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  useEffect(() => setHomeCityId(state.currentCityId), [state.currentCityId]);
+  useEffect(() => {
+    if (!routeCityId) return;
+    setNewCityIds(ids => ids.includes(routeCityId) ? ids.filter(id => id !== routeCityId) : ids);
+  }, [routeCityId]);
+  useEffect(() => () => {
+    if (nextStationFocusTimerRef.current) window.clearTimeout(nextStationFocusTimerRef.current);
+  }, []);
 
   useEffect(() => {
     // Prototype-only auto-connect. Replace this simulated success with the hardware
@@ -1599,31 +1879,70 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
     return () => window.clearTimeout(timer);
   }, [user]);
 
-  useEffect(() => {
-    if (state.currentPage !== 'travel' || !state.pendingNextCityId) return;
-    const timer = window.setTimeout(() => {
-      dispatch({ type: 'ARRIVE_NEXT_CITY' });
-      setActiveTab('home');
-    }, reduceMotion ? 250 : 2200);
-    return () => window.clearTimeout(timer);
-  }, [reduceMotion, state.currentPage, state.pendingNextCityId]);
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 1800);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-  useEffect(() => setHomeCityId(state.currentCityId), [state.currentCityId]);
-  useEffect(() => () => {
-    if (nextStationFocusTimerRef.current) window.clearTimeout(nextStationFocusTimerRef.current);
-  }, []);
-
   const openCity = (cityId: string) => {
+    setRouteSuggestionSource(null);
     setSelectedRouteId(null); setRouteCityId(cityId);
+  };
+  const continueCurrentJourney = () => {
+    setRouteSuggestionSource(null);
+    setSelectedScene(null);
+    setSelectedRouteId(null);
+    if (getCityStatus(state, state.currentCityId) === 'completed') {
+      setRouteCityId(null);
+      setActiveTab('home');
+      setHomeCityId(state.currentCityId);
+      dispatch({ type:'NAVIGATE', page:'home' });
+      setFocusNextStation(true);
+    } else {
+      setRouteCityId(state.currentCityId);
+    }
+  };
+  const openRecommendations = () => {
+    const featured = recommendations[0];
+    const featuredCover = featured && resolveRecommendationCover(getRouteCover(featured.city.name, featured.route.order)?.src, 'feature');
+    if (featuredCover) {
+      const preload = new Image();
+      preload.fetchPriority = 'high';
+      preload.referrerPolicy = 'no-referrer';
+      preload.src = featuredCover;
+    }
+    recommendationScrollTop.current = 0;
+    setRouteCityId(null);
+    setSelectedRouteId(null);
+    setRouteSuggestionSource('daily');
+  };
+  const openRecommendedRoute = (route: JourneyRoute, position: number) => {
+    const { cityId, id:routeId } = route;
+    recommendationScrollTop.current = position;
+    const cityStatus = getCityStatus(state, cityId);
+    if ((cityStatus === 'current' || cityStatus === 'completed') && getRouteStatus(state, cityId, routeId) === 'discoverable') {
+      dispatch({ type:'REVEAL_ROUTE', cityId, routeId });
+    }
+    setRouteSuggestionSource('daily');
+    setRouteCityId(cityId);
+    setSelectedRouteId(routeId);
+  };
+  const openRunScenes = () => setScenePickerOpen(true);
+  const closeRunScenes = () => setScenePickerOpen(false);
+  const selectRunScene = (choice: RunSceneChoice | null) => {
+    let scene: RunSceneMode | null = null;
+    if (choice) {
+      if ('entries' in choice) {
+        scene = choice;
+      } else {
+        scene = chooseRunScenePreview(choice, lastPreviewLead.current);
+        if (scene) lastPreviewLead.current = scene.entries[0].image;
+      }
+    }
+    if (scene?.id !== selectedScene?.id || scene?.entries[0].image !== selectedScene?.entries[0].image) {
+      sceneRouteIndex.current = 0;
+    }
+    setSelectedScene(scene);
+    closeRunScenes();
   };
   const openCityRoutesFromList = (cityId: string) => {
     setCityListOpen(false);
-    setSelectedRouteId(null);
-    setRouteCityId(cityId);
+    openCity(cityId);
   };
   const openLegacyRoute = (routeIndex: number) => {
     const cityForRoutes = routeCityId ? getJourneyCity(routeCityId) : undefined;
@@ -1659,34 +1978,101 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
     if (status === 'discoverable') { dispatch({ type: 'REVEAL_ROUTE', cityId: route.cityId, routeId: route.id }); setNotice(`${route.name}I've found out.`); return; }
     if (status === 'revealed' || status === 'completed') setSelectedRouteId(route.id);
   };
-  const startRun = (route: JourneyRoute) => {
+  const startRun = (route: JourneyRoute, {
+    fromRecommendation = false, scene, modeId = scene ? selectedScene?.id : undefined, speed,
+  }: { fromRecommendation?: boolean; scene?: SceneContent; modeId?: string; speed?: RunSpeed } = {}) => {
     if (!requireAccount('Start this route and save your progress')) return;
-    if (getRouteStatus(state, route.cityId, route.id) === 'locked') return;
-    if (!deviceConnected) setDeviceConnected(true);
-    setRunningRoute({ cityId: route.cityId, routeId: route.id });
+    const cityStatus = getCityStatus(state, route.cityId);
+    const routeStatus = getRouteStatus(state, route.cityId, route.id);
+    const countsForJourney = (cityStatus === 'current' || cityStatus === 'completed')
+      && routeStatus !== 'locked';
+    if (!countsForJourney && !scene?.preview && !((fromRecommendation || scene) && hasPublishedCityRoutes(route.cityId))) return;
+    if (countsForJourney && routeStatus === 'discoverable') dispatch({ type: 'REVEAL_ROUTE', cityId: route.cityId, routeId: route.id });
+    exerciseSessionId.current = `run-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`;
+    const teamRun = mileageTeam.startRun({ cityId: route.cityId, routeId: route.id, modeId });
+    const { track, smartSpeed } = getRunModeExperience(modeId);
+    const runningSpeed: RunSpeed | undefined = speed?.mode === 'smart' && smartSpeed ? { ...speed, profile: smartSpeed.profile } : speed;
+    startRunMedia(track);
+    if (!deviceConnected) connectPreviewDevice();
+    const categoryLabel = modeId ? (selectedScene?.id === modeId ? selectedScene.label : findMileageMode(modeId)?.label) : undefined;
+    setRunningRoute({ route, countsForJourney, scene, categoryLabel, musicTrack: track, speed: runningSpeed, teamRun });
+    setSceneRoute(null);
     setRouteCityId(null);
   };
   const startSelectedRoute = () => {
     if (!routeCityId || !selectedRouteId) return;
     const route = getJourneyRoute(routeCityId, selectedRouteId);
     if (!route) return;
-    startRun(route);
+    startRun(route, { fromRecommendation: recommendationsOpen });
   };
-  const completeRun = (result: RunResult) => {
-    if (!runningRoute) return;
-    const alreadyCompleted = getCompletedRouteIds(state, runningRoute.cityId).includes(runningRoute.routeId);
-    const completedAfterRun = getCompletedRouteIds(state, runningRoute.cityId).length + (alreadyCompleted ? 0 : 1);
-    const willCompleteCurrentCity = runningRoute.cityId === state.currentCityId && completedAfterRun >= 10;
-    const completedCityId = runningRoute.cityId;
-    dispatch({ type: 'COMPLETE_ROUTE', ...runningRoute, result });
+  const coinWorkoutFor = (route: JourneyRoute | undefined, evidence: CoinExerciseEvidence, mileageOnly = false) => {
+    if (!route || !exerciseSessionId.current) return;
+    return {
+      ...evidence, id: exerciseSessionId.current, cityId: route.cityId, routeId: route.id,
+      routeName: route.name, plannedMeters: mileageOnly ? 0 : Math.round(route.distanceKm * 1000),
+    };
+  };
+  const saveRunCoins = (route?: JourneyRoute, evidence?: CoinExerciseEvidence, mileageOnly = false) => {
+    const workout = evidence && coinWorkoutFor(route, evidence, mileageOnly);
+    if (!workout) return;
+    const entry = coinRewards.record(workout);
+    if (entry) {
+      const coins = entry.reward.mileage + entry.reward.route;
+      if (coins > 0) setCoinReceipt({ id: entry.id, coins });
+    }
+    return { workout, saved: !!entry };
+  };
+  const runCoinRewards = (route?: JourneyRoute) => ({
+    demo: coinRewards.demo,
+    tracking: !!route && coinRewards.trackWorkouts,
+  });
+  const completeRun = (result: RunResult, evidence?: CoinExerciseEvidence) => {
+    if (!runningRoute || !exerciseSessionId.current) return;
+    const { route, scene, teamRun } = runningRoute;
+    const fromMileageTeam = !!mileageRoute;
+    setMileageRoute(null);
+    if(teamRun&&evidence?.source==='playback'&&evidence.teamMeters)void mileageTeam.finishRun(teamRun,evidence.teamMeters);
+    const coinResult = saveRunCoins(route, evidence, !!scene?.preview);
+    recordCompletedExercise(result);
+    if (coinResult && evidence?.source !== 'playback' && !isCoinRouteComplete(coinResult.workout)) {
+      setRunningRoute(null);
+      setSelectedRouteId(null);
+      setRouteCityId(recommendationsOpen || scene || fromMileageTeam ? null : route.cityId);
+      setNotice(coinResult.saved ? '运动已结算，金币进度已更新' : '运动已结算，金币记录保存失败');
+      return;
+    }
+    if (!runningRoute.countsForJourney) {
+      setRunningRoute(null);
+      setSelectedRouteId(null);
+      setNotice('运动已完成，已计入今日运动');
+      return;
+    }
+    firstCityRewards.completeRoute(route.cityId, route.id);
+    const alreadyCompleted = getCompletedRouteIds(state, route.cityId).includes(route.id);
+    const completedAfterRun = getCompletedRouteIds(state, route.cityId).length + (alreadyCompleted ? 0 : 1);
+    const willCompleteCurrentCity = route.cityId === state.currentCityId && completedAfterRun >= 10;
+    const completedCityId = route.cityId;
+    dispatch({ type: 'COMPLETE_ROUTE', cityId: route.cityId, routeId: route.id, result });
     setRunningRoute(null);
     setSelectedRouteId(null);
     setSelectedCandidateId(null);
+    if (firstCityReturnRef.current) {
+      firstCityReturnRef.current = false;
+      firstCityPreviewTaskRef.current = null;
+      setRouteCityId(null);
+      setLegacyFeature('firstCityRewards');
+      dispatch({ type:'NAVIGATE', page:'home' });
+      setNotice(willCompleteCurrentCity ? `首座城市已完成，可领取 ${formatRewardCents(FIRST_CITY_REWARDS.firstCity)} 奖励` : '路线已完成，首城进度已更新');
+      return;
+    }
     if (willCompleteCurrentCity) {
+      if (fromMileageTeam) setLegacyFeature(null);
+      setRouteSuggestionSource(null);
+      setSelectedScene(null);
       setActiveTab('home');
       setHomeCityId(state.currentCityId);
       setFocusNextStation(false);
-      setNotice(`${getJourneyCity(state.currentCityId)?.name ?? "Current city"}The journey has been completed. Please choose the next stop.`);
+      setNotice(`${getJourneyCity(state.currentCityId)?.name ?? '当前城市'}旅程已完成 · 请选择下一站`);
       dispatch({ type: 'NAVIGATE', page: 'home' });
       if (nextStationFocusTimerRef.current) window.clearTimeout(nextStationFocusTimerRef.current);
       nextStationFocusTimerRef.current = window.setTimeout(() => {
@@ -1695,71 +2081,123 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
       }, reduceMotion ? 40 : 260);
     } else {
       dispatch({ type: 'NAVIGATE', page: 'home' });
-      setRouteCityId(completedCityId);
-      if (!alreadyCompleted && completedAfterRun < 10) setNotice(`Route${String(completedAfterRun + 1).padStart(2, '0')}Unlocked`);
+      setRouteCityId(recommendationsOpen || scene || fromMileageTeam ? null : completedCityId);
+      if (!alreadyCompleted && completedAfterRun < 10) setNotice(`路线 ${String(completedAfterRun + 1).padStart(2, '0')} 已解锁`);
     }
   };
-  const resetDemo = () => { if (nextStationFocusTimerRef.current) window.clearTimeout(nextStationFocusTimerRef.current); nextStationFocusTimerRef.current = null; dispatch({ type: 'RESET_DEMO' }); setActiveTab('home'); setHomeCityId('tokyo'); setFocusNextStation(false); setCityListOpen(false); setUtilityMode(null); setRouteCityId(null); setSelectedRouteId(null); setRunningRoute(null); setSelectedCandidateId(null); setNotice("Presentation status restored"); };
+  const resetDemo = () => {
+    if (nextStationFocusTimerRef.current) window.clearTimeout(nextStationFocusTimerRef.current);
+    nextStationFocusTimerRef.current = null; firstCityReturnRef.current = false; firstCityPreviewTaskRef.current = null; setDeviceConnected(false); setStartupConnectionSucceeded(false); setDeviceConnectionAcknowledged(false); setLegacyFeature(null); dispatch({ type: 'RESET_DEMO' }); setActiveTab('home'); setHomeCityId('tokyo'); setFocusNextStation(false); setCityListOpen(false); setUtilityMode(null); setRouteCityId(null); setSelectedRouteId(null); setRunningRoute(null); setSelectedCandidateId(null); setRouteSuggestionSource(null); setSelectedScene(null); setNotice('Presentation status restored');
+  };
   const clearNextStationFocus = useCallback(() => setFocusNextStation(false), []);
   const startFirstJourney = () => {
     if (!firstCityChoiceId || !getJourneyCity(firstCityChoiceId)) return;
+    if (firstCityRewards.state.firstCityId && firstCityRewards.state.firstCityId !== firstCityChoiceId && !firstCityRewards.state.achievedTaskIds.includes('firstCity')) {
+      setIsFirstUse(false);
+      setNotice(`请先完成${rewardCity.name}，再选择下一座城市`);
+      return;
+    }
+    const initialJourney = createPrototypeJourneyState(firstCityChoiceId);
+    firstCityRewards.bind(firstCityChoiceId, getCompletedRouteIds(initialJourney, firstCityChoiceId));
     dispatch({ type: 'START_JOURNEY', cityId: firstCityChoiceId });
     setHomeCityId(firstCityChoiceId);
     setActiveTab('home');
     setIsFirstUse(false);
-    setNotice(`Your journey begins in ${getJourneyCity(firstCityChoiceId)?.name ?? 'your first city'}.`);
+    setNotice(`${getJourneyCity(firstCityChoiceId)?.name ?? '第一站'}，旅程从这里开始`);
   };
   const resumeCurrentJourney = () => {
+    firstCityRewards.bind(state.currentCityId, getCompletedRouteIds(state, state.currentCityId));
     setHomeCityId(state.currentCityId);
     setActiveTab('home');
     dispatch({ type: 'NAVIGATE', page: 'home' });
     setIsFirstUse(false);
-    setNotice(`Continuing your ${currentCity.name} journey.`);
+    setNotice(`继续${currentCity.name}旅程`);
   };
   const selectPrimaryTab = (tab: PrimaryTab) => {
+    if (tab === 'activity' && !requireAccount('Open rewards and activities')) return;
+    setCoinReceipt(null);
     setActiveTab(tab);
     dispatch({ type: 'NAVIGATE', page: tab === 'world' ? 'map' : 'home' });
   };
-  const openLegacyFeature = (feature: LegacyFeature) => {
-    if (!user && feature !== 'leaderboard' && feature !== 'level') {
-      setGuestGate('Sign in to use activities and rewards');
-      return;
+  const openMileageTarget=(target:MileageTarget)=>{
+    setLegacyFeature(null);
+    selectPrimaryTab('home');
+    if(target.kind==='city'){
+      selectRunScene(null);
+      openCity(target.id);
+    }else{
+      const mode=findMileageMode(target.id);
+      if(mode){setRouteCityId(null);setSelectedRouteId(null);selectRunScene(mode);}
     }
-    if(feature==='teamRelay'&&puzzleDemo)puzzle.restartPreview();
+  };
+  const openMileageRoute = (target: MileageTarget, routeId: string, scrollTop: number) => {
+    const card = mileageChoices.find(choice => choice.kind === target.kind && choice.id === target.id)
+      ?.routes.find(item => item.routeId === routeId);
+    if (!card) return;
+
+    const mode = target.kind === 'mode' ? findMileageMode(target.id) : undefined;
+    const entry = mode?.entries.find(item => getSceneContentRoute(item)?.id === routeId);
+    const route = target.kind === 'city' ? getJourneyRoute(target.id, routeId) : entry && getSceneContentRoute(entry);
+    if (!route) return;
+
+    mileageScroll.current = { teamId: mileageTeam.snapshot?.current?.id, top: scrollTop };
+    setMileageRoute({ route, image: card.image, entry, modeId: mode?.id });
+  };
+  const openLegacyFeature = (feature: LegacyFeature) => {
+    if (feature !== 'leaderboard' && feature !== 'level' && !requireAccount('Open this account feature')) return;
+    setCoinReceipt(null);
+    firstCityReturnRef.current = false;
+    firstCityPreviewTaskRef.current = null;
     setLegacyFeature(feature);
+    if (feature === 'teamRelay') mileageScroll.current = undefined;
     setRouteCityId(null);
     setSelectedRouteId(null);
-  };
-  const drawMedalLottery = () => {
-    if (medalLotteryTickets <= 0) {
-      return { success: false, message: 'You need a draw ticket before you can enter.' };
-    }
-    const prizePool = ['$2.66', '$1.66', '6 bonus minutes', '$2.66', '$1.66', '6 bonus minutes'];
-    const amount = prizePool[Math.floor(Math.random() * prizePool.length)];
-    setMedalLotteryTickets(count => Math.max(0, count - 1));
-    return { success: true, message: `You won ${amount}!`, amount };
   };
   const openMedleyRoute = (cityId: string, routeIndex: number, image: string) => {
     setActivityRoute({ source: 'medley', cityId, routeIndex, image });
   };
-  const openTeamRelayRoute = (route: PuzzleRoute, preview = false) => {
-    const team = periodParticipation(puzzle.state,weekendPeriod(puzzle.now()).id);
+  const finishRelayTrial = (teamId: string, piece: PuzzlePiece) => {
+    const updated = puzzle.finish(teamId, piece).teams.find(team => team.id === teamId);
+    return !!updated && puzzleAllPieces(updated).some(run => run.id === piece.id);
+  };
+  const openTeamRelayRoute = (route: PuzzleRoute) => {
     const available = puzzleRoutes.find(r => r.id === route.id && r.routeId === route.routeId);
-    if (!team || team.archived || team.members.length !== 2 || !periodOpen(team.period,puzzle.now()) || !available || available.id !== team.city.id || puzzleComplete(team) || ownPieces(team).length >= 2
-      || team.pieces.some(p => p.route.id === route.id && p.route.routeId === route.routeId)) { setNotice('This route is no longer available. Return to the event and choose another route.'); return; }
-    const slot = team.pieces.length;
-    const target: ActivityRouteTarget = {source:'teamRelay',cityId:available.id,routeIndex:available.routeIndex,image:available.image,taskId:String(slot)};
-    dispatch({ type:'REVEAL_ROUTE',cityId:available.id,routeId:available.routeId });
-    if (preview) { setActivityRoute(target); return; }
-    puzzleSession.current = {id:crypto.randomUUID(),teamId:team.id,startedAt:puzzle.now(),slot,route:available};
-    if (puzzleDemo) {
-      const source=getJourneyRoute(available.id,available.routeId);
+    if (!available) return;
+    const scene = getPuzzleSceneRoute(available);
+    const target: ActivityRouteTarget = {
+      source: 'teamRelay', cityId: scene?.route.cityId ?? available.id, routeIndex: available.routeIndex,
+      image: available.image, puzzleRoute: available, scene: scene?.entry,
+    };
+    startTeamRelayRun(target);
+  };
+  const startTeamRelayRun = (target: Extract<ActivityRouteTarget, {source:'teamRelay'}>) => {
+    const now = puzzle.now();
+    const team = periodParticipation(puzzle.state, weekendPeriod(now).id);
+    const available = puzzleRoutes.find(route => route.id === target.puzzleRoute.id && route.routeId === target.puzzleRoute.routeId);
+    if (!team || !available || !canRunPuzzleRoute(team,available,now)) { setNotice('路线状态已更新，请返回活动页重新选择。'); return; }
+    exerciseSessionId.current = crypto.randomUUID();
+    puzzleSession.current = {id:crypto.randomUUID(),teamId:team.id,startedAt:now,slot:team.pieces.length,route:available};
+    if (!target.scene) dispatch({ type:'REVEAL_ROUTE',cityId:available.id,routeId:available.routeId });
+    setActivityRoute(null);
+    if (puzzleDemo && team.mode !== 'duo') {
+      const source=activityJourneyRoute(target);
       completeActivityRoute(target,{distance:available.distanceKm,duration:available.minutes*60,calories:source?.calories??0});
       return;
     }
-    setActivityRoute(null); setRunningActivityRoute(target);
+    startRunMedia();
+    setRunningActivityRoute(target);
   };
-  const completeActivityRoute = (target: ActivityRouteTarget, stats?: {distance:number;duration:number;calories:number}) => {
+  const activityJourneyRoute = (target: ActivityRouteTarget) =>
+    target.source === 'teamRelay' && target.scene ? getSceneContentRoute(target.scene)
+      : getJourneyCity(target.cityId)?.routes.find(route => route.order === target.routeIndex);
+  const teamRouteItem = (target: ActivityRouteTarget) => {
+    if (target.source !== 'teamRelay') return;
+    const route = activityJourneyRoute(target);
+    if (route) return target.scene ? toSceneRouteItem(route, target.scene, state) : toLegacyRouteItem(route, state);
+  };
+  const completeActivityRoute = (target: ActivityRouteTarget, stats?: {distance:number;duration:number;calories:number}, evidence?: CoinExerciseEvidence) => {
+    if (evidence) saveRunCoins(activityJourneyRoute(target), evidence, target.source === 'teamRelay' && !!target.scene?.preview);
+    if (stats) recordCompletedExercise({ distanceKm:stats.distance, durationSeconds:stats.duration, calories:stats.calories });
     setRunningActivityRoute(null);
     if (target.source === 'medley') {
       const routeId = `${target.cityId}-${target.routeIndex}`;
@@ -1778,12 +2216,50 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
     const record = puzzleSession.current; puzzleSession.current = null;
     if (record && stats) {
       const next = puzzle.finish(record.teamId, {...record, memberId:'self', finishedAt:puzzle.now(), distanceKm:stats.distance});
-      const earned = next.teams.some(t => t.pieces.some(p => p.id === record.id));
-      if(earned)dispatch({type:'COMPLETE_ROUTE',cityId:record.route.id,routeId:record.route.routeId,background:true,result:{distanceKm:stats.distance,durationSeconds:stats.duration,calories:stats.calories}});
-      if(!puzzleDemo||!earned)setNotice(earned ? (puzzleComplete(next.teams.find(t => t.id === record.teamId)!) ? "Team's finished three routes. You can take the prize." : "Route completed, team updated.") : "Not included in this one, complete the route; up to 2 per person per period");
+      const team = next.teams.find(item => item.id === record.teamId);
+      const earned = team && puzzleAllPieces(team).some(piece => piece.id === record.id);
+      if(earned && !isPuzzleScene(record.route.id)) {
+        firstCityRewards.completeRoute(record.route.id, record.route.routeId);
+        dispatch({type:'COMPLETE_ROUTE',cityId:record.route.id,routeId:record.route.routeId,background:true,result:{distanceKm:stats.distance,durationSeconds:stats.duration,calories:stats.calories}});
+      }
+      if (!puzzleDemo || !earned) {
+        setNotice(!earned || !team ? '请在活动时间内完整跑完目标路线'
+          : duoGoalComplete(team) ? '双倍金币已解锁'
+          : sharedPuzzleRoute(team) ? '同路挑战已完成，可领取额外金币'
+          : puzzleComplete(team) ? '小队已完成 3 条路线，可以去抽奖了'
+          : '路线已完成，小队进度已更新');
+      }
     }
-    setLegacyFeature('teamRelay');
+    setLegacyFeature('duoRelay');
   };
+  const continueFirstCityTask = (task: 'firstRoute' | 'firstCity') => {
+    firstCityReturnRef.current = true;
+    firstCityPreviewTaskRef.current = task === 'firstRoute' ? 'firstRoute' : null;
+    setLegacyFeature(null);
+    setRouteCityId(rewardCity.id);
+    setSelectedRouteId(null);
+  };
+  const openFirstCityActivation = () => {
+    firstCityPreviewTaskRef.current = 'activation';
+    setUtilityMode('device');
+  };
+  const closeDevicePage = () => {
+    if (firstCityPreviewTaskRef.current === 'activation') {
+      firstCityPreviewTaskRef.current = null;
+      if (deviceConnected) setNotice('激活已完成，可领取奖励');
+    }
+    setUtilityMode(null);
+  };
+  const closeCityRoutes = () => {
+    setRouteCityId(null);
+    setSelectedRouteId(null);
+    if (firstCityReturnRef.current) {
+      firstCityReturnRef.current = false;
+      firstCityPreviewTaskRef.current = null;
+      setLegacyFeature('firstCityRewards');
+    }
+  };
+
   const openWeightRoute = (cityId: string, routeIndex: number, image: string, day: number) => {
     setWeightRoute({ cityId, routeIndex, image, day });
   };
@@ -1797,6 +2273,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
     if (!weightRewardBoxes.includes(day)) return { success: false, message: "Complete this day's route before claiming its reward." };
     if (weightOpenedRewardDays.includes(day)) return { success: false, message: "You've already claimed this day's reward." };
     const amount = getWeightPlanRewardAmount(day);
+    if (!coinRewards.creditCash(`check-in:day:${day}`, Math.round(Number(amount.slice(1)) * 100))) return { success: false, message: 'Unable to save your reward. Please try again.' };
     setWeightOpenedRewardDays(days => [...new Set([...days, day])].sort((a, b) => a - b));
     setWeightRewardHistory(records => [
       { day, amount, openedAt: new Date().toLocaleString('en-US', { hour12: false }) },
@@ -1805,60 +2282,194 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
     return { success: true, message: `Day ${day} reward added to your wallet.`, amount };
   };
 
-  const runningCity = runningRoute ? getJourneyCity(runningRoute.cityId) : undefined;
-  const runningRouteData = runningRoute ? getJourneyRoute(runningRoute.cityId, runningRoute.routeId) : undefined;
+  const runningRouteData = runningRoute?.route;
+  const runningCity = runningRouteData && getJourneyCity(runningRouteData.cityId);
   const routeSheetCity = routeCityId ? getJourneyCity(routeCityId) : undefined;
   const selectedRouteData = routeSheetCity && selectedRouteId ? getJourneyRoute(routeSheetCity.id, selectedRouteId) : undefined;
+  const closeRouteDetail = () => {
+    setSelectedRouteId(null);
+    if (recommendationsOpen) setRouteCityId(null);
+  };
   const lastRunCity = state.lastRun ? getJourneyCity(state.lastRun.cityId) : undefined;
   const lastRunRoute = state.lastRun ? getJourneyRoute(state.lastRun.cityId, state.lastRun.routeId) : undefined;
   const pendingCity = state.pendingNextCityId ? getJourneyCity(state.pendingNextCityId) : undefined;
   const showDeviceConnectedPrompt = startupConnectionSucceeded && deviceConnected && !deviceConnectionAcknowledged
     && !isFirstUse && activeTab === 'home' && state.currentPage === 'home'
-    && !routeSheetCity && !runningRoute && !activityRoute && !runningActivityRoute
-    && !weightRoute && !runningWeightRoute && !legacyFeature && !cityListOpen && !utilityMode;
+    && !routeSheetCity && !recommendationsOpen && !scenePickerOpen && !sceneRoute && !runningRoute && !activityRoute && !runningActivityRoute
+    && !weightRoute && !runningWeightRoute && !legacyFeature && !cityListOpen && !utilityMode && !guestGate;
 
   return (
-    <div className="app-stage"><a className="skip-link" href="#main-content">{"Go to main content"}</a><div className="phone-shell"><div className="paper-grain" aria-hidden="true" />
+    <div className="app-stage">
+      <audio ref={runMusicRef} preload="none" loop hidden />
+      <a className="skip-link" href={scenePickerOpen ? '#run-scene-content' : '#main-content'}>Go to main content</a><div className="phone-shell" data-reduced-motion={reduceMotion}><div className="paper-grain" aria-hidden="true" />
       <AnimatePresence mode="wait" initial={false}>
         {isFirstUse ? <motion.div className="screen-layer" key="first-city" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, y: -12 }}><FirstJourneyExperience selectedId={firstCityChoiceId} currentCity={currentCity} currentCityCompletedRoutes={currentCityCompletedRoutes} hasExistingJourney={hasExistingJourney} onSelect={setFirstCityChoiceId} onContinue={startFirstJourney} onResume={resumeCurrentJourney} /></motion.div>
-        : runningActivityRoute ? <motion.div className="screen-layer" key="running-activity" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><RunPlaybackView cityId={runningActivityRoute.cityId} cityName={runningActivityRoute.source === 'teamRelay' ? getJourneyCity(runningActivityRoute.cityId)?.name : undefined} routeIndex={runningActivityRoute.routeIndex} image={runningActivityRoute.image} routeOverride={runningActivityRoute.source === 'teamRelay' ? toLegacyRouteItem(getJourneyCity(runningActivityRoute.cityId)!.routes[runningActivityRoute.routeIndex-1],state) : undefined} requireFullRoute={runningActivityRoute.source === 'teamRelay'} onExit={() => { puzzleSession.current=null; setActivityRoute(runningActivityRoute); setRunningActivityRoute(null); }} onComplete={stats => completeActivityRoute(runningActivityRoute,stats)} /></motion.div>
-        : activityRoute ? <motion.div className="screen-layer" key="activity-route-detail" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><RouteDetailView cityId={activityRoute.cityId} routeIndex={activityRoute.routeIndex} image={activityRoute.image} routeOverride={activityRoute.source === 'teamRelay' ? toLegacyRouteItem(getJourneyCity(activityRoute.cityId)!.routes[activityRoute.routeIndex-1],state) : undefined} onBack={() => setActivityRoute(null)} onStart={() => {
-          if (activityRoute.source === 'teamRelay') {
-            const team = periodParticipation(puzzle.state,weekendPeriod(puzzle.now()).id); const route = puzzleRoutes.find(r => r.id === activityRoute.cityId && r.routeIndex === activityRoute.routeIndex);
-            if (!team || team.archived || team.members.length !== 2 || !periodOpen(team.period,puzzle.now()) || !route || route.id !== team.city.id || puzzleComplete(team) || ownPieces(team).length >= 2 || team.pieces.some(p => p.route.id === route.id && p.route.routeId === route.routeId)) { setNotice("The route status has been updated, please return to active page for a new selection."); return; }
-            puzzleSession.current = {id:crypto.randomUUID(),teamId:team.id,startedAt:puzzle.now(),slot:Number(activityRoute.taskId),route};
-            dispatch({ type:'REVEAL_ROUTE',cityId:route.id,routeId:route.routeId });
-          }
-          setRunningActivityRoute(activityRoute); setActivityRoute(null);
-        }} /></motion.div>
-        : runningWeightRoute ? <motion.div className="screen-layer" key="running-weight" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><RunPlaybackView cityId={runningWeightRoute.cityId} routeIndex={runningWeightRoute.routeIndex} image={runningWeightRoute.image} onExit={() => { setRunningWeightRoute(null); setWeightRoute(runningWeightRoute); }} onComplete={() => completeWeightRoute(runningWeightRoute)} /></motion.div>
+        : runningActivityRoute ? <motion.div className="screen-layer" key="running-activity" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <RunPlaybackView
+            musicRef={runMusicRef}
+            musicTrack={defaultRunExperience.track}
+            cityId={runningActivityRoute.cityId}
+            cityName={runningActivityRoute.source === 'teamRelay' ? getJourneyCity(runningActivityRoute.cityId)?.name ?? runningActivityRoute.scene?.title : undefined}
+            categoryLabel={runningActivityRoute.source === 'teamRelay' && runningActivityRoute.scene ? runningActivityRoute.puzzleRoute.name : undefined}
+            routeIndex={runningActivityRoute.routeIndex}
+            routeOverride={teamRouteItem(runningActivityRoute)}
+            requireFullRoute={runningActivityRoute.source === 'teamRelay'}
+            coinRewards={runCoinRewards(activityJourneyRoute(runningActivityRoute))}
+            onExit={() => { puzzleSession.current=null; setActivityRoute(runningActivityRoute); setRunningActivityRoute(null); }}
+            onComplete={(stats, evidence) => completeActivityRoute(runningActivityRoute,stats,evidence)}
+          />
+        </motion.div>
+        : activityRoute ? <motion.div className="screen-layer" key="activity-route-detail" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}>
+          <RouteDetailView cityId={activityRoute.cityId} routeIndex={activityRoute.routeIndex} image={activityRoute.image}
+            routeOverride={teamRouteItem(activityRoute)} onBack={() => setActivityRoute(null)} onStart={() => {
+              if (activityRoute.source === 'teamRelay') { startTeamRelayRun(activityRoute); return; }
+              exerciseSessionId.current = crypto.randomUUID(); startRunMedia(); setRunningActivityRoute(activityRoute); setActivityRoute(null);
+            }}
+          />
+        </motion.div>
+        : runningWeightRoute ? <motion.div className="screen-layer" key="running-weight" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><RunPlaybackView musicRef={runMusicRef} cityId={runningWeightRoute.cityId} routeIndex={runningWeightRoute.routeIndex} onExit={() => { setRunningWeightRoute(null); setWeightRoute(runningWeightRoute); }} onComplete={() => completeWeightRoute(runningWeightRoute)} /></motion.div>
         : weightRoute ? <motion.div className="screen-layer" key="weight-route-detail" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><RouteDetailView cityId={weightRoute.cityId} routeIndex={weightRoute.routeIndex} image={weightRoute.image} onBack={() => setWeightRoute(null)} onStart={() => { setRunningWeightRoute(weightRoute); setWeightRoute(null); }} /></motion.div>
+        : legacyFeature === 'wallet' && user ? <motion.div className="screen-layer" key="wallet" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><EventsTab walletOnly rewards={coinRewards} onToast={setNotice} onBackToParent={() => setLegacyFeature(null)} /></motion.div>
         : legacyFeature === 'level' ? <motion.div className="screen-layer" key="journey-level" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><JourneyLevelView state={state} onBack={() => setLegacyFeature(null)} /></motion.div>
         : legacyFeature === 'leaderboard' ? <motion.div className="screen-layer" key="leaderboard" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><LeaderboardView currentLevel={countryLevel.level} onBack={() => setLegacyFeature(null)} /></motion.div>
         : legacyFeature === 'onlineSupport' ? <motion.div className="screen-layer" key="online-support" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><OnlineSupportView onBack={() => setLegacyFeature(null)} /></motion.div>
-        : legacyFeature === 'medalLottery' ? <motion.div className="screen-layer" key="medal-lottery" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><MedalLotteryView tickets={medalLotteryTickets} onBack={() => setLegacyFeature(null)} onGoRun={() => { setLegacyFeature(null); setActiveTab('home'); }} onDraw={drawMedalLottery} /></motion.div>
+        : legacyFeature === 'hundredCities' ? (
+          <motion.div className="screen-layer" key="hundred-cities" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}>
+            <HundredCitiesView cities={JOURNEY_CITY_SEQUENCE.map(city => ({ id: city.id, name: city.name, image: cityImageFor(city) }))}
+              onBack={() => setLegacyFeature(null)}
+              onStart={() => { setLegacyFeature(null); selectPrimaryTab('home'); }}
+              onExploreCity={cityId => { setLegacyFeature(null); selectPrimaryTab('home'); openCity(cityId); }} />
+          </motion.div>
+        )
+        : legacyFeature === 'medalExchange' ? (
+          <motion.div className="screen-layer" key="medal-exchange" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}>
+            <MedalLotteryView
+              availableMedals={coinRewards.availableMedals}
+              exchangedMedals={coinRewards.exchangedMedals}
+              onExchange={coinRewards.exchangeMedals}
+              onToast={message => setNotice(message, 'centered')}
+              onBack={() => setLegacyFeature(null)}
+              onGoRun={() => { setLegacyFeature(null); setActiveTab('home'); }}
+            />
+          </motion.div>
+        )
         : legacyFeature === 'weekendMedley' ? <motion.div className="screen-layer" key="weekend-medley" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><WeekendMedleyView onBack={() => setLegacyFeature(null)} selectedRouteIds={medleySelectedRouteIds} completedRouteIds={medleyCompletedRouteIds} lotteryChances={medleyLotteryChances} drawHistory={medleyDrawHistory} shareBonusClaimed={medleyShareBonusClaimed} activityStarted={medleyActivityStarted} onUpdateState={(next) => { if (next.selectedRouteIds !== undefined) setMedleySelectedRouteIds(next.selectedRouteIds); if (next.completedRouteIds !== undefined) setMedleyCompletedRouteIds(next.completedRouteIds); if (next.lotteryChances !== undefined) setMedleyLotteryChances(next.lotteryChances); if (next.drawHistory !== undefined) setMedleyDrawHistory(next.drawHistory); if (next.shareBonusClaimed !== undefined) setMedleyShareBonusClaimed(next.shareBonusClaimed); if (next.activityStarted !== undefined) setMedleyActivityStarted(next.activityStarted); }} onNavigateToRouteDetail={openMedleyRoute} /></motion.div>
-        : legacyFeature === 'teamRelay' ? <motion.div className="screen-layer" key="team-relay" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><TeamRelayView preview={puzzleDemo} state={puzzle.state} cities={puzzleCities} routes={puzzleRoutes} storageFailed={puzzle.storageFailed} onBack={() => setLegacyFeature(null)} onCreate={puzzle.create} onJoin={puzzle.join} onDraw={puzzle.draw} now={puzzle.now()} onRun={openTeamRelayRoute} onSimulatePartner={puzzleDemo?puzzle.demoFinishPartner:undefined} onSimulateJoin={puzzleDemo?puzzle.demoJoin:undefined} /></motion.div>
-        : legacyFeature === 'weightLossPlan' ? <motion.div className="screen-layer" key="weight-loss-plan" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><WeightLossPlanView started={weightPlanStarted} completedDays={weightCompletedDays} rewardBoxes={weightRewardBoxes} openedRewardDays={weightOpenedRewardDays} rewardHistory={weightRewardHistory} newbieTasks={{ treadmillActivated: deviceConnected, activationClaimed, completedRoutes: getJourneyTotals(state).completedRoutes, firstRouteClaimed }} onBack={() => setLegacyFeature(null)} onStartPlan={() => setWeightPlanStarted(true)} onOpenReward={openWeightReward} onClaimActivationTask={() => { setActivationClaimed(true); setNotice('Treadmill connection reward added to your wallet.'); }} onClaimFirstRouteTask={() => { setFirstRouteClaimed(true); setNotice('First-route reward added to your wallet.'); }} onNavigateToRouteDetail={openWeightRoute} /></motion.div>
-        : runningCity && runningRouteData ? <motion.div className="screen-layer" key="running" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><RunPlaybackView cityId={runningCity.id} cityName={runningCity.name} routeIndex={runningRouteData.order} image={cityImageFor(runningCity)} routeOverride={toLegacyRouteItem(runningRouteData, state)} onExit={() => { setRunningRoute(null); setRouteCityId(runningCity.id); setSelectedRouteId(runningRouteData.id); }} onComplete={(stats) => completeRun({ distanceKm: stats.distance, durationSeconds: stats.duration, calories: stats.calories })} /></motion.div>
+        : mileageRoute && !runningRoute ? <motion.div className="screen-layer" key="mileage-route-detail" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}>
+          <RouteDetailView cityId={mileageRoute.route.cityId} routeIndex={mileageRoute.route.order} image={mileageRoute.image}
+            routeOverride={mileageRoute.entry ? toSceneRouteItem(mileageRoute.route, mileageRoute.entry, state) : toLegacyRouteItem(mileageRoute.route, state)}
+            exampleRoute={!!mileageRoute.entry?.preview} onBack={() => setMileageRoute(null)}
+            onStart={() => startRun(mileageRoute.route, { scene: mileageRoute.entry, modeId: mileageRoute.modeId })} />
+        </motion.div>
+        : (legacyFeature === 'teamRelay' || legacyFeature === 'duoRelay') && !runningRoute ? <motion.div className="screen-layer" key="team-relay" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}>
+          {legacyFeature === 'teamRelay' ? <MileageTeamView choices={mileageChoices} snapshot={mileageTeam.snapshot} error={mileageTeam.error} reduceMotion={reduceMotion}
+            initialScrollTop={mileageScroll.current?.teamId === mileageTeam.snapshot?.current?.id ? mileageScroll.current?.top ?? 0 : 0}
+            onCommand={mileageTeam.perform} onRetry={mileageTeam.refresh} onRun={openMileageTarget} onOpenRoute={openMileageRoute}
+            oldClaims={new Set(coinRewards.cityRelayClaims.map(entry=>entry.id))} onOldClaim={coinRewards.claimCityRelayReward}
+            onBack={() => { setLegacyFeature(null); }} /> :
+          <TeamRelayView preview={puzzleDemo} state={puzzle.state} cities={puzzleCities} routes={puzzleRoutes} storageFailed={puzzle.storageFailed}
+            onBack={() => setLegacyFeature(null)} onCreate={puzzle.create} onJoin={puzzle.join} onDraw={puzzle.draw} now={puzzle.now()}
+            onRun={openTeamRelayRoute} onChooseSharedRoute={puzzle.chooseRoute}
+            previewActions={puzzleDemo ? { now:puzzle.now, join:puzzle.demoJoin, finish:finishRelayTrial, finishPartner:puzzle.demoFinishPartner } : undefined}
+            coinBalance={coinRewards.balance} claimedCoinPeriods={coinRewards.claimedTeamPeriods}
+            onClaimCoins={team => coinRewards.claimTeamRouteReward(team,puzzle.now())} onGoCoins={() => { setLegacyFeature(null); selectPrimaryTab('activity'); }} />}
+        </motion.div>
+        : legacyFeature === 'firstCityRewards' ? <motion.div className="screen-layer" key="first-city-rewards" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><FirstCityRewardsView state={firstCityRewards.state} city={{ name:rewardCity.name, image:cityImageFor(rewardCity), total:rewardCity.routes.length }} storageFailed={firstCityRewards.storageFailed} onBack={() => setLegacyFeature(null)} onDevice={openFirstCityActivation} onContinue={continueFirstCityTask} onClaim={id => firstCityRewards.claim(id, coinRewards.creditCash)} /></motion.div>
+        : legacyFeature === 'weightLossPlan' ? <motion.div className="screen-layer" key="weight-loss-plan" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><WeightLossPlanView started={weightPlanStarted} completedDays={weightCompletedDays} rewardBoxes={weightRewardBoxes} openedRewardDays={weightOpenedRewardDays} rewardHistory={weightRewardHistory} newbieTasks={{ treadmillActivated: deviceConnected, activationClaimed, completedRoutes: getJourneyTotals(state).completedRoutes, firstRouteClaimed }} onBack={() => setLegacyFeature(null)} onStartPlan={() => setWeightPlanStarted(true)} onOpenReward={openWeightReward} onClaimActivationTask={() => { if (!coinRewards.creditCash('check-in:activation', 99)) return; setActivationClaimed(true); setNotice('Treadmill connection reward added to your wallet.'); }} onClaimFirstRouteTask={() => { if (!coinRewards.creditCash('check-in:first-route', 199)) return; setFirstRouteClaimed(true); setNotice('First-route reward added to your wallet.'); }} onNavigateToRouteDetail={openWeightRoute} /></motion.div>
+        : runningRoute && runningRouteData ? (
+          <motion.div className="screen-layer" key="running" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <RunPlaybackView
+              musicRef={runMusicRef}
+              musicTrack={runningRoute.musicTrack}
+              trackTeamMileage={!!runningRoute.teamRun}
+              initialSpeed={runningRoute.speed}
+              categoryLabel={runningRoute.categoryLabel}
+              cityId={runningRouteData.cityId} cityName={runningCity?.name ?? runningRoute.scene?.title}
+              routeIndex={runningRouteData.order}
+              routeOverride={runningRoute.scene
+                ? toSceneRouteItem(runningRouteData, runningRoute.scene, state)
+                : toLegacyRouteItem(runningRouteData, state, recommendationsOpen)}
+              coinRewards={runCoinRewards(runningRouteData)}
+              onExit={() => {
+                setRunningRoute(null);
+                if (mileageRoute) return;
+                if (runningRoute.scene) setSceneRoute({ entry: runningRoute.scene, route: runningRouteData });
+                else { setRouteCityId(runningRouteData.cityId); setSelectedRouteId(runningRouteData.id); }
+              }}
+              onComplete={(stats, evidence) => completeRun({ distanceKm: stats.distance, durationSeconds: stats.duration, calories: stats.calories }, evidence)}
+            />
+          </motion.div>
+        )
         : state.currentPage === 'routeComplete' && state.lastRun && lastRunCity && lastRunRoute ? <motion.div className="screen-layer" key="route-complete" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><RouteCompletePage city={lastRunCity} route={lastRunRoute} completed={getCompletedRouteIds(state, lastRunCity.id).length} result={state.lastRun} firstCompletion={state.lastRun.isFirstCompletion} onNext={() => { setActiveTab('home'); dispatch({ type: 'NAVIGATE', page: 'home' }); window.setTimeout(() => openCity(state.currentCityId), 0); }} onMap={() => selectPrimaryTab('world')} /></motion.div>
         : state.currentPage === 'cityComplete' ? <motion.div className="screen-layer" key="city-complete" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><CityCompletePage city={currentCity} candidates={candidateCities} selectedId={effectiveCandidateId} onSelect={setSelectedCandidateId} onContinue={() => effectiveCandidateId && dispatch({ type: 'SELECT_NEXT_CITY', cityId: effectiveCandidateId })} /></motion.div>
         : state.currentPage === 'travel' && pendingCity ? <motion.div className="screen-layer" key="travel" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><TravelPage from={currentCity} to={pendingCity} reduceMotion={reduceMotion} /></motion.div>
-        : routeSheetCity && selectedRouteData ? <motion.div className="screen-layer" key="legacy-route-detail" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><RouteDetailView cityId={routeSheetCity.id} routeIndex={selectedRouteData.order} image={cityImageFor(routeSheetCity)} routeOverride={toLegacyRouteItem(selectedRouteData, state)} onBack={() => setSelectedRouteId(null)} onStart={startSelectedRoute} /></motion.div>
-        : routeSheetCity ? <motion.div className="screen-layer" key="legacy-route-list" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><CityRoutesView city={toLegacyCity(routeSheetCity, state)} routeItems={routeSheetCity.routes.map(route => toLegacyRouteItem(route, state))} completedRouteIndices={routeSheetCity.routes.filter(route => getCompletedRouteIds(state, routeSheetCity.id).includes(route.id)).map(route => route.order)} openRouteCount={getRouteListOpenCount(state, routeSheetCity.id)} browseOnly={!user} onBack={() => { setRouteCityId(null); setSelectedRouteId(null); }} onRouteClick={openLegacyRoute} /></motion.div>
-        : activeTab === 'profile' ? <motion.div className="screen-layer" key="profile" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><ProfilePage user={user} totals={totals} countryLevel={countryLevel} onDevice={openDevice} onLevel={() => openLegacyFeature('level')} onSettings={() => { if (requireAccount('Manage your account and app settings')) setUtilityMode('profile'); }} onFeature={label => { if (requireAccount(`Open ${label}`)) setNotice(`${label} · Preview`); }} onSignIn={() => setGuestGate('Save your routes, progress, and rewards')} /></motion.div>
-        : activeTab === 'activity' ? <motion.div className="screen-layer" key="activity" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><EventsTab onSelectMedalLottery={() => openLegacyFeature('medalLottery')} onSelectMedley={() => openLegacyFeature('weekendMedley')} onSelectWeightLossPlan={() => openLegacyFeature('weightLossPlan')} onSelectTeamRelay={() => {openLegacyFeature('teamRelay');}} onSelectHundredCities={() => setNotice("The 100-person city plan is in preparation")} /></motion.div>
+        : sceneRoute ? (
+          <motion.div className="screen-layer" key="scene-route-preview" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}>
+            <RouteDetailView cityId={sceneRoute.route.cityId} routeIndex={sceneRoute.route.order}
+              image={runSceneImage(sceneRoute.entry)} routeOverride={toSceneRouteItem(sceneRoute.route, sceneRoute.entry, state)}
+              exampleRoute={!!sceneRoute.entry.preview} onBack={() => setSceneRoute(null)} chooseSpeed
+              smartSpeedDescription={getRunModeExperience(selectedScene?.id).smartSpeed?.description}
+              onStart={speed => startRun(sceneRoute.route, { scene: sceneRoute.entry, speed })} />
+          </motion.div>
+        )
+        : routeSheetCity && selectedRouteData ? <motion.div className="screen-layer" key="legacy-route-detail" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><RouteDetailView cityId={routeSheetCity.id} routeIndex={selectedRouteData.order} image={cityImageFor(routeSheetCity)} routeOverride={toLegacyRouteItem(selectedRouteData, state, !user || recommendationsOpen)} currentJourney={user ? { name:currentCity.name, image:cityImageFor(currentCity), completed:currentCityCompletedRoutes, total:currentCity.routes.length } : undefined} onContinueJourney={continueCurrentJourney} unselectedCityName={!!user && !recommendationsOpen && !['current', 'completed'].includes(getCityStatus(state, routeSheetCity.id)) ? routeSheetCity.name : undefined} onBack={closeRouteDetail} onStart={startSelectedRoute} /></motion.div>
+        : recommendationsOpen ? (
+          <motion.div className="screen-layer" key="daily-recommendations" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}>
+            <DailyRouteRecommendationsView
+              cityImageFor={cityImageFor}
+              day={recommendationDay}
+              recommendations={recommendations}
+              scrollTop={recommendationScrollTop.current}
+              onBack={() => setRouteSuggestionSource(null)}
+              onRouteClick={(route, scrollTop) => openRecommendedRoute(route, scrollTop)}
+            />
+          </motion.div>
+        )
+        : routeSheetCity ? <motion.div className="screen-layer" key="legacy-route-list" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><CityRoutesView city={toLegacyCity(routeSheetCity, state)} browseOnly={!user} routeItems={routeSheetCity.routes.map(route => toLegacyRouteItem(route, state))} completedRouteIndices={routeSheetCity.routes.filter(route => getCompletedRouteIds(state, routeSheetCity.id).includes(route.id)).map(route => route.order)} openRouteCount={getRouteListOpenCount(state, routeSheetCity.id)} onBack={closeCityRoutes} onRouteClick={openLegacyRoute} /></motion.div>
+        : activeTab === 'profile' ? <motion.div className="screen-layer" key="profile" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><ProfilePage user={user} totals={totals} countryLevel={countryLevel} onDevice={openDevice} onLevel={() => openLegacyFeature('level')} onSettings={() => { if (requireAccount('Manage your account and app settings')) setUtilityMode('profile'); }} onFeature={label => { if (label === 'My Wallet') openLegacyFeature('wallet'); else if (requireAccount(`Open ${label}`)) setNotice(`${label} · Preview`); }} onSignIn={() => setGuestGate('Save your routes, progress, and rewards')} /></motion.div>
+        : activeTab === 'activity' ? <motion.div className="screen-layer" key="activity" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><EventsTab rewards={coinRewards} onRun={() => selectPrimaryTab('home')} onToast={showBenefitsToast} onSelectMedalExchange={() => openLegacyFeature('medalExchange')} /></motion.div>
         : activeTab === 'world' ? <motion.div className="screen-layer" key="world" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}><MapPage state={state} totals={totals} onOpenCity={openCity} onCities={() => setCityListOpen(true)} onLeaderboard={() => openLegacyFeature('leaderboard')} onCountryLevel={() => openLegacyFeature('level')} isGuest={!user} /></motion.div>
-        : <motion.div className="screen-layer" key="home" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><HomePage state={state} city={homeCity} deviceConnected={deviceConnected} onRoutes={openCity} onBrowseCity={setHomeCityId} onSelectNextCity={(cityId) => { if (!requireAccount('Choose your next city and save your journey')) return; setSelectedCandidateId(cityId); dispatch({ type: 'SELECT_NEXT_CITY', cityId }); }} focusNextStation={focusNextStation} onNextStationFocused={clearNextStationFocus} onDevice={openDevice} onLegacyFeature={openLegacyFeature} onCarouselEnd={() => setNotice("More cities, please look forward.")} isGuest={!user} /></motion.div>}
+        : <motion.div className="screen-layer" key="home" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+          <div className="screen-layer" inert={scenePickerOpen}>
+            {selectedScene ? (
+              <Fragment key={`${selectedScene.id}:${selectedScene.entries[0].image}`}>
+                <RunSceneContentView
+                  scene={selectedScene}
+                  homeControls={<>
+                    <div className="home-destination-actions">
+                      <HomeRunModeButton modeName={selectedScene.label} onClick={openRunScenes} />
+                      <HomeCityListButton hasNewCity={newCityIds.length > 0} label="探索世界，切回城市卡片模式" onClick={() => selectRunScene(null)} />
+                    </div>
+                    <HomeQuickActions deviceConnected={deviceConnected} onDevice={openDevice} onLegacyFeature={openLegacyFeature} />
+                  </>}
+                  routeIndex={sceneRouteIndex.current}
+                  onRouteIndexChange={index => { sceneRouteIndex.current = index; }}
+                  onOpenRunScenes={openRunScenes}
+                  onRouteClick={(entry, route, index) => { sceneRouteIndex.current = index; setSceneRoute({ entry, route }); }}
+                />
+              </Fragment>
+            ) : (
+<HomePage state={state} city={homeCity} deviceConnected={deviceConnected} onRoutes={openCity} onBrowseCity={setHomeCityId} onSelectNextCity={(cityId) => { if (!requireAccount('Choose your next city and save your journey')) return; setSelectedCandidateId(cityId); dispatch({ type: 'SELECT_NEXT_CITY', cityId }); }} focusNextStation={focusNextStation} onNextStationFocused={clearNextStationFocus} onDevice={openDevice} onLegacyFeature={openLegacyFeature} onRunScenes={openRunScenes} onCarouselEnd={() => setNotice("More cities, please look forward.")} isGuest={!user} />
+            )}
+          </div>
+          <AnimatePresence>
+            {scenePickerOpen && (
+              <motion.div className="screen-layer run-scene-layer" key="run-scenes" initial={{ x: reduceMotion ? 0 : '-100%' }} animate={{ x: 0, pointerEvents: 'auto' }} exit={{ x: reduceMotion ? 0 : '-100%', pointerEvents: 'none' }} transition={{ duration: reduceMotion ? 0 : .28, ease: [0.22, 0.7, 0.2, 1] }}>
+                <RunSceneView selection={selectedScene} cityAccent={homeCity.accent} onSelect={selectRunScene} onClose={closeRunScenes} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>}
       </AnimatePresence>
       <AnimatePresence>
         {cityListOpen && !runningRoute && <motion.div className="overlay-layer" key="city-list" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><CityListSheet state={state} selectedCityId={homeCity.id} onSelect={openCityRoutesFromList} onClose={() => setCityListOpen(false)} isGuest={!user} /></motion.div>}
-        {utilityMode && user && <motion.div className="overlay-layer" key="utility" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>{utilityMode === 'device' ? <MyDevicesView connected={deviceConnected} onBack={() => setUtilityMode(null)} onAdd={() => setNotice('Device setup is available in the mobile app.')} onScan={() => setNotice('QR pairing is available in the mobile app.')} /> : <UtilityPanel mode={utilityMode} user={user} deviceConnected={deviceConnected} manualReducedMotion={manualReducedMotion} onToggleDevice={() => setDeviceConnected(value => !value)} onToggleMotion={() => setManualReducedMotion(value => !value)} onReset={resetDemo} onSignOut={onSignOut} onClose={() => setUtilityMode(null)} />}</motion.div>}
+        {utilityMode && user && <motion.div className="overlay-layer" key="utility" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>{utilityMode === 'device' ? <MyDevicesView connected={deviceConnected} onBack={closeDevicePage} onAdd={() => { if (deviceConnected) { setNotice('当前设备已连接'); return; } connectPreviewDevice(); setNotice('设备已连接'); }} onScan={() => setNotice('扫码绑定暂未接入，当前为页面预览')} /> : <UtilityPanel mode={utilityMode} user={user} onSignOut={onSignOut} deviceConnected={deviceConnected} manualReducedMotion={manualReducedMotion} onToggleDevice={() => setDeviceConnected(value => !value)} onToggleMotion={() => setManualReducedMotion(value => !value)} onReset={resetDemo} onClose={() => setUtilityMode(null)} />}</motion.div>}
         {guestGate && <motion.div className="overlay-layer" key="guest-gate" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><div className="absolute inset-0 flex items-end bg-black/70 p-4 backdrop-blur-sm"><motion.section role="dialog" aria-modal="true" aria-labelledby="guest-gate-title" className="w-full rounded-[28px] border border-white/10 bg-[#111319] px-6 pb-6 pt-5 text-white shadow-2xl" initial={{ y: 40 }} animate={{ y: 0 }} exit={{ y: 40 }}><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-300/10 text-cyan-300"><LockKeyhole size={24} /></div><h2 id="guest-gate-title" className="text-2xl font-black">Sign in to continue</h2><p className="mt-3 text-sm font-semibold leading-6 text-slate-400">{guestGate}. Your guest browsing will remain available.</p><button type="button" className="mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-cyan-300 text-base font-black text-[#061217]" onClick={() => { setGuestGate(null); onRequireAuth(); }}>Sign in or create account <ArrowRight size={19} /></button><button type="button" className="mt-2 h-12 w-full text-sm font-bold text-slate-400" onClick={() => setGuestGate(null)}>Not now</button></motion.section></div></motion.div>}
         {showDeviceConnectedPrompt && <motion.div className="overlay-layer" key="device-connected" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : 0.18 }}><DeviceConnectedPrompt onDismiss={() => setDeviceConnectionAcknowledged(true)} onViewDevice={() => { setDeviceConnectionAcknowledged(true); setUtilityMode('device'); }} /></motion.div>}
       </AnimatePresence>
-      {!isFirstUse && utilityMode !== 'device' && !runningRoute && !runningActivityRoute && !activityRoute && !runningWeightRoute && !weightRoute && !legacyFeature && !routeSheetCity && (state.currentPage === 'home' || state.currentPage === 'map') && <BottomNavigation active={activeTab} onChange={selectPrimaryTab} />}
-      <div className={`toast ${notice ? 'is-visible' : ''} ${notice === "More cities, please look forward." ? 'toast--centered' : ''}`} role="status" aria-live="polite">{notice}</div>
+      {dailyGoalOpen && <DailyGoalEditor goalKm={dailyExercise.goalKm} onClose={() => setDailyGoalOpen(false)} onSave={value => { if (dailyExercise.setGoalKm(value)) { setDailyGoalOpen(false); setNotice(`今日目标已设为 ${value} 公里`); } }} />}
+      {!isFirstUse && utilityMode !== 'device' && !runningRoute && !runningActivityRoute && !activityRoute && !runningWeightRoute && !weightRoute && !legacyFeature && !routeSheetCity && !recommendationsOpen && !scenePickerOpen && !sceneRoute && (state.currentPage === 'home' || state.currentPage === 'map') && <BottomNavigation active={activeTab} onChange={selectPrimaryTab} />}
+      <div className={`toast${notice ? ' is-visible' : ''}${notice?.placement ? ` toast--${notice.placement}` : ''}${notice?.placement === 'above-nav' ? ' toast--dark' : ''}`} role="status" aria-live="polite">{notice?.message}</div>
+      {coinReceipt && !runningRoute && !runningActivityRoute && <CoinRewardBadge key={coinReceipt.id} {...coinReceipt} fraction={1} variant="receipt" />}
     </div></div>
   );
 }

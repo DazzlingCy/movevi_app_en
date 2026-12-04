@@ -1,0 +1,15 @@
+.theme {
+  --benefits-paper: #faf7f2;
+  --benefits-ink: #311e19;
+  --benefits-muted: #69554d;
+  --benefits-line: #eee7dd;
+  --benefits-accent: #a32921;
+  --benefits-accent-soft: #fce7df;
+  --benefits-accent-active: #7f211c;
+  --benefits-success: #806444;
+  --benefits-sand: #785542;
+  --benefits-sand-soft: #f6eee4;
+  --benefits-gold: #865010;
+  --benefits-gold-soft: #fff1dd;
+  --benefits-hover: #fcf3ec;
+}

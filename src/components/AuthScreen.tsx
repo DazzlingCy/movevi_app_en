@@ -1,255 +1,213 @@
-import { useMemo, useState } from 'react';
-import type { FormEvent, MouseEvent, ReactNode } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   Apple,
   ArrowLeft,
-  ArrowRight,
   CheckCircle2,
   Chrome,
+  Eye,
+  EyeOff,
   Loader2,
-  Mail,
   Orbit,
   PanelTop,
   User,
   X,
 } from 'lucide-react';
 import {
-  AuthProvider,
-  AuthResult,
-  AuthUser,
-  bindProviderEmailAndSignIn,
-  requestEmailVerificationCode,
-  signInWithProvider,
-  verifyEmailCodeAndSignIn,
+  type AuthProvider, type AuthResult, type AuthUser, type EmailCodePurpose, type PasswordPurpose,
+  bindProviderEmailAndSignIn, MAX_PREVIEW_PASSWORD_LENGTH, MIN_PREVIEW_PASSWORD_LENGTH,
+  requestEmailVerificationCode, savePasswordWithCode, signInWithEmail, signInWithProvider,
+  verifyEmailCodeAndSignIn, verifyPasswordCode,
 } from '../lib/auth';
-import moveviLogo from '../assets/movevi-logo.png';
 
 interface AuthScreenProps {
   onAuthenticated: (user: AuthUser) => void;
-  onContinueAsGuest?: () => void;
+  onContinueAsGuest: () => void;
 }
 
-type AuthScreenStep = 'choice' | 'email' | 'code' | 'provider' | 'bindEmail' | 'bindCode';
-
-type FieldErrors = {
-  email?: string;
-  code?: string;
+type SocialProvider = Exclude<AuthProvider, 'email'>;
+type AuthScreenStep = 'passwordSignIn' | 'email' | 'code' | 'passwordSetup' | 'provider';
+type EmailFlow = 'sign-in' | PasswordPurpose | 'bind';
+const emailPattern = /^\S+@\S+\.\S+$/;
+const codePattern = /^\d{6}$/;
+const emailTitles: Record<EmailFlow, string> = {
+  'sign-in': 'Sign in with a code',
+  'create-account': 'Create account',
+  'reset-password': 'Forgot password?',
+  bind: 'Link your email',
 };
 
-const emailPattern = /^\S+@\S+\.\S+$/;
-
 export default function AuthScreen({ onAuthenticated, onContinueAsGuest }: AuthScreenProps) {
-  const [step, setStep] = useState<AuthScreenStep>('choice');
+  const [step, setStep] = useState<AuthScreenStep>('passwordSignIn');
+  const [emailFlow, setEmailFlow] = useState<EmailFlow>('sign-in');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const [verificationCode, setVerificationCode] = useState('');
+  const [demoCode, setDemoCode] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [selectedProvider, setSelectedProvider] = useState<Exclude<AuthProvider, 'email'> | null>(null);
+  const [selectedProvider, setSelectedProvider] = useState<SocialProvider | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [loadingProvider, setLoadingProvider] = useState<AuthProvider | 'email' | null>(null);
+  const [loadingProvider, setLoadingProvider] = useState<AuthProvider | null>(null);
+  const inFlight = useRef(false);
+  const providerReturn = useRef<{ step: AuthScreenStep; emailFlow: EmailFlow; email: string }>({ step: 'passwordSignIn', emailFlow: 'sign-in', email: '' });
+  const focusHeading = useCallback((node: HTMLHeadingElement | null) => node?.focus({ preventScroll: true }), []);
 
-  const canContinue = useMemo(() => {
-    if (step === 'email') return emailPattern.test(email.trim()) && acceptedTerms;
-    if (step === 'bindEmail') return emailPattern.test(email.trim());
-    if (step === 'code' || step === 'bindCode') return /^\d{6}$/.test(verificationCode.trim());
-    return true;
-  }, [acceptedTerms, email, step, verificationCode]);
+  const isBusy = loadingProvider !== null;
+  const emailValid = emailPattern.test(email.trim());
+  const passwordPurpose = emailFlow === 'create-account' || emailFlow === 'reset-password' ? emailFlow : null;
+  const codePurpose: EmailCodePurpose | null = emailFlow === 'bind'
+    ? (selectedProvider ? `bind:${selectedProvider}` : null)
+    : emailFlow;
+  const needsTerms = emailFlow === 'sign-in' || emailFlow === 'create-account';
+  const showSocial = step === 'passwordSignIn' || (step === 'email' && emailFlow === 'create-account');
 
-  const clearFeedback = () => {
-    setError('');
-    setMessage('');
-    setFieldErrors({});
-  };
+  const clearFeedback = () => { setError(''); setMessage(''); };
+  const clearPasswords = () => { setPassword(''); setConfirmation(''); };
+  const clearCode = () => { setVerificationCode(''); setDemoCode(''); };
 
-  const openEmailFlow = () => {
+  const openEmailFlow = (flow: EmailFlow) => {
     clearFeedback();
+    clearPasswords();
+    clearCode();
+    setAcceptedTerms(false);
+    setEmailFlow(flow);
     setStep('email');
-    setVerificationCode('');
   };
 
-  const openProviderFlow = (provider: Exclude<AuthProvider, 'email'>) => {
+  const showPasswordSignIn = () => {
     clearFeedback();
+    clearPasswords();
+    clearCode();
+    setStep('passwordSignIn');
+  };
+
+  const openProviderFlow = (provider: SocialProvider) => {
+    clearFeedback();
+    clearPasswords();
+    providerReturn.current = { step, emailFlow, email };
     setSelectedProvider(provider);
     setStep('provider');
   };
 
   const goBack = () => {
+    if (inFlight.current) return;
     clearFeedback();
-    if (step === 'code') {
+    clearPasswords();
+    if (step === 'passwordSetup') {
+      setStep('code');
+    } else if (step === 'code') {
+      clearCode();
       setStep('email');
-      setVerificationCode('');
-      return;
-    }
-    if (step === 'bindCode') {
-      setStep('bindEmail');
-      setVerificationCode('');
-      return;
-    }
-    if (step === 'bindEmail') {
+    } else if (step === 'email' && emailFlow === 'bind') {
+      clearCode();
       setStep('provider');
-      setVerificationCode('');
-      return;
+    } else if (step === 'provider') {
+      const previous = providerReturn.current;
+      setEmail(previous.email);
+      setEmailFlow(previous.emailFlow);
+      setStep(previous.step);
+      setSelectedProvider(null);
+    } else if (step === 'email') {
+      setStep('passwordSignIn');
+    } else {
+      onContinueAsGuest();
     }
-    setSelectedProvider(null);
-    setStep('choice');
   };
 
   const applyAuthResult = (result: AuthResult) => {
-    if ('user' in result) {
-      setMessage('Success. Opening MOVEVI...');
-      window.setTimeout(() => {
-        setLoadingProvider(null);
-        onAuthenticated(result.user);
-      }, 420);
-    } else {
-      setLoadingProvider(null);
-      setError(result.message);
-    }
+    if (result.ok === true) onAuthenticated(result.user);
+    else setError(result.message);
   };
 
-  const submitSocialAuth = (provider: Exclude<AuthProvider, 'email'>) => {
+  const runAuth = async (provider: AuthProvider, action: () => void | Promise<void>) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     clearFeedback();
     setLoadingProvider(provider);
-    window.setTimeout(() => {
+    try {
+      await action();
+    } catch {
+      setError('Something went wrong in this preview. Try again.');
+    } finally {
+      inFlight.current = false;
+      setLoadingProvider(null);
+    }
+  };
+
+  const submitSocialAuth = (provider: SocialProvider) => {
+    void runAuth(provider, () => {
       const result = signInWithProvider(provider);
-      if ('user' in result) {
-        applyAuthResult(result);
-        return;
+      if (result.ok) onAuthenticated(result.user);
+      else {
+        setEmail('');
+        openEmailFlow('bind');
       }
+    });
+  };
 
-      setLoadingProvider(null);
-      setEmail('');
+  const submitEmail = (event?: FormEvent<HTMLFormElement>) => {
+    event?.preventDefault();
+    if (!codePurpose || !emailValid || (step === 'email' && needsTerms && !acceptedTerms)) return;
+    void runAuth('email', () => {
+      const result = requestEmailVerificationCode(email, codePurpose);
+      if (result.ok === false) { setError(result.message); return; }
+      setDemoCode(result.code);
       setVerificationCode('');
-      setStep('bindEmail');
-      setMessage('Link an email to keep your MOVEVI account secure.');
-    }, 420);
+      setStep('code');
+    });
   };
 
-  const submitEmail = (event?: FormEvent<HTMLFormElement> | MouseEvent<HTMLButtonElement>) => {
-    event?.preventDefault();
-    clearFeedback();
-
-    const cleanEmail = email.trim();
-    if (!emailPattern.test(cleanEmail)) {
-      setFieldErrors({ email: 'Enter a valid email address.' });
-      return;
-    }
-    if (step === 'email' && !acceptedTerms) {
-      setError('Accept the Terms and Privacy Policy to continue.');
-      return;
-    }
-
-    setLoadingProvider('email');
-    window.setTimeout(() => {
-      const result = requestEmailVerificationCode(cleanEmail);
-      setLoadingProvider(null);
-      if (result.ok) {
-        setStep(step === 'bindEmail' ? 'bindCode' : 'code');
-        setVerificationCode('');
-        setMessage(`Code sent. Demo code: ${result.code}`);
-      } else {
-        setError(result.message);
-      }
-    }, 360);
-  };
-
-  const submitCode = (event?: FormEvent<HTMLFormElement>) => {
-    event?.preventDefault();
-    clearFeedback();
-
-    if (!/^\d{6}$/.test(verificationCode.trim())) {
-      setFieldErrors({ code: 'Enter the 6-digit code.' });
-      return;
-    }
-
-    setLoadingProvider('email');
-    window.setTimeout(() => {
-      if (step === 'bindCode' && selectedProvider) {
+  const submitCode = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!codePattern.test(verificationCode)) return;
+    void runAuth('email', () => {
+      if (passwordPurpose) {
+        const result = verifyPasswordCode(email, verificationCode, passwordPurpose);
+        if (result.ok === true) setStep('passwordSetup');
+        else setError(result.message);
+      } else if (emailFlow === 'bind' && selectedProvider) {
         applyAuthResult(bindProviderEmailAndSignIn(selectedProvider, email, verificationCode));
-      } else {
+      } else if (emailFlow === 'sign-in') {
         applyAuthResult(verifyEmailCodeAndSignIn(email, verificationCode));
       }
-    }, 360);
+    });
   };
 
-  const feedback = error || message;
-  const isBusy = loadingProvider !== null;
+  const submitPassword = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (step === 'passwordSignIn') {
+      if (!emailValid || !password) return;
+      void runAuth('email', async () => applyAuthResult(await signInWithEmail(email, password)));
+    } else if (passwordPurpose) {
+      if (password.length < MIN_PREVIEW_PASSWORD_LENGTH || password !== confirmation) return;
+      void runAuth('email', async () => {
+        const result = await savePasswordWithCode(email, verificationCode, password, passwordPurpose);
+        if (result.ok === false) { setError(result.message); return; }
+        if (result.user) {
+          onAuthenticated(result.user);
+        } else {
+          showPasswordSignIn();
+          setMessage('Password reset. Sign in with your new password.');
+        }
+      });
+    }
+  };
+
+  const emailInput = (
+    <AuthInput label="Email" value={email} onChange={value => { setEmail(value); clearFeedback(); }}
+      type="email" autoComplete="username" placeholder="you@example.com" disabled={isBusy} />
+  );
+  const passwordMatches = !confirmation || confirmation === password;
 
   return (
-    <motion.div
-      className="absolute inset-0 z-[150] flex flex-col overflow-y-auto bg-white text-[#11170f] hide-scrollbar"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-    >
+    <motion.div className="absolute inset-0 z-[150] flex flex-col overflow-y-auto bg-white text-[#11170f] hide-scrollbar"
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <AnimatePresence mode="wait">
-        {step === 'choice' ? (
-          <motion.div
-            key="choice"
-            className="flex min-h-full flex-col px-7 pb-8 pt-14"
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -10 }}
-            transition={{ duration: 0.2 }}
-          >
-            <div className="flex flex-1 flex-col items-center">
-              <div className="mt-5 flex h-[86px] w-[86px] items-center justify-center overflow-hidden rounded-[26px] shadow-[0_18px_34px_rgba(255,90,64,0.18)]">
-                <img src={moveviLogo} alt="MOVEVI" className="h-full w-full object-cover" />
-              </div>
-
-              <h1 className="mt-9 text-center text-[40px] font-black leading-[1.12] tracking-normal text-[#11170f]">
-                MOVEVI
-              </h1>
-              <p className="mt-5 max-w-[300px] text-center text-[20px] font-black leading-[1.35] tracking-normal text-[#11170f]">
-                Put the world on your treadmill.
-              </p>
-
-              <div className="mt-12 w-full space-y-3.5">
-                <AuthChoiceButton
-                  icon={loadingProvider === 'apple' ? <Loader2 size={22} className="animate-spin" /> : <Apple size={28} className="fill-current" />}
-                  label="Continue with Apple"
-                  disabled={isBusy}
-                  onClick={() => openProviderFlow('apple')}
-                />
-                <AuthChoiceButton
-                  icon={loadingProvider === 'google' ? <Loader2 size={22} className="animate-spin" /> : <Chrome size={26} />}
-                  label="Continue with Google"
-                  disabled={isBusy}
-                  onClick={() => openProviderFlow('google')}
-                />
-                <AuthChoiceButton
-                  icon={<Mail size={25} />}
-                  label="Continue with Email"
-                  disabled={isBusy}
-                  onClick={openEmailFlow}
-                />
-                {onContinueAsGuest && (
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={onContinueAsGuest}
-                    className="flex h-14 w-full items-center justify-center gap-2 rounded-full border-2 border-[#11170f] bg-white text-[17px] font-black text-[#11170f] transition active:scale-[0.99] disabled:opacity-60"
-                  >
-                    Continue as guest <ArrowRight size={20} />
-                  </button>
-                )}
-              </div>
-              {onContinueAsGuest && (
-                <p className="mt-4 max-w-[310px] text-center text-sm font-semibold leading-relaxed text-neutral-500">
-                  Browse cities and routes now. Sign in when you are ready to run or save progress.
-                </p>
-              )}
-            </div>
-
-            <p className="mx-auto mt-8 max-w-[330px] text-center text-sm font-semibold leading-relaxed text-neutral-500">
-              By continuing to use MOVEVI, you agree to our <span className="underline">Terms of Service</span> and{' '}
-              <span className="underline">Privacy Policy</span>.
-            </p>
-          </motion.div>
-        ) : step === 'provider' && selectedProvider ? (
+        {step === 'provider' && selectedProvider ? (
           selectedProvider === 'apple' ? (
             <AppleProviderMock
               isBusy={isBusy}
@@ -266,137 +224,94 @@ export default function AuthScreen({ onAuthenticated, onContinueAsGuest }: AuthS
             />
           )
         ) : (
-          <motion.div
-            key={step}
-            className="flex min-h-full flex-col px-7 pb-8 pt-14"
-            initial={{ opacity: 0, x: 12 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 12 }}
-            transition={{ duration: 0.2 }}
-          >
-            <button
-              type="button"
-              onClick={goBack}
-              className="mb-24 flex h-12 w-12 items-center justify-center rounded-full text-[#11170f] transition hover:bg-neutral-100"
-              aria-label="Back"
-            >
-              <ArrowLeft size={34} strokeWidth={2.5} />
+          <motion.div key={`${step}:${emailFlow}`} className="mx-auto flex min-h-full w-full max-w-[440px] flex-col px-6 pb-8 pt-6"
+            initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 12 }} transition={{ duration: 0.2 }}>
+            <button type="button" onClick={goBack} disabled={isBusy} aria-label={step === 'passwordSignIn' ? 'Back to guest home' : 'Back'}
+              className="-ml-2 mb-5 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-neutral-100">
+              <ArrowLeft size={24} aria-hidden="true" />
             </button>
 
-            <div className="mb-24 grid grid-cols-2 gap-3">
-              <div className="h-1.5 rounded-full bg-[#11170f]" />
-              <div className={`h-1.5 rounded-full ${step === 'code' || step === 'bindCode' ? 'bg-[#11170f]' : 'bg-neutral-300'}`} />
-            </div>
+            <h1 ref={focusHeading} tabIndex={-1} className="mb-5 text-[29px] font-black leading-tight">
+              {step === 'passwordSignIn' ? 'Sign in'
+                : step === 'email' ? emailTitles[emailFlow]
+                : step === 'code' ? 'Verify your email'
+                : emailFlow === 'reset-password' ? 'Reset your password' : 'Create a password'}
+            </h1>
 
-            {step === 'email' || step === 'bindEmail' ? (
-              <form onSubmit={submitEmail} className="flex flex-1 flex-col">
-                <h2 className={`${step === 'bindEmail' ? 'mb-6' : 'mb-14'} text-center text-[32px] font-black leading-[1.18] tracking-normal text-[#11170f]`}>
-                  {step === 'bindEmail' ? 'Link your email' : 'Enter your email'}
-                </h2>
-                {step === 'bindEmail' && (
-                  <p className="mb-12 text-center text-base font-semibold leading-[1.6] text-neutral-500">
-                    Add an email so you can recover your account and receive important account updates.
-                  </p>
-                )}
-
-                <label className="block">
-                  <span className="mb-3 block text-[18px] font-bold leading-[1.3] text-[#11170f]">Email</span>
-                  <input
-                    value={email}
-                    onChange={(event) => {
-                      setEmail(event.target.value);
-                      setFieldErrors((previous) => ({ ...previous, email: undefined }));
-                      clearFeedback();
-                    }}
-                    placeholder="you@example.com"
-                    inputMode="email"
-                    autoComplete="email"
-                    className={`h-16 w-full rounded-2xl border-2 bg-white px-5 text-xl font-semibold text-[#11170f] outline-none transition placeholder:text-neutral-300 ${
-                      fieldErrors.email ? 'border-red-400' : 'border-[#11170f] focus:border-[#65d86d]'
-                    }`}
-                  />
-                  {fieldErrors.email && <p className="mt-3 text-sm font-bold text-red-500">{fieldErrors.email}</p>}
-                </label>
-
-                {step === 'email' && (
-                  <label className="mt-7 flex items-start gap-3 text-sm font-semibold leading-relaxed text-neutral-500">
-                    <input
-                      type="checkbox"
-                      checked={acceptedTerms}
-                      onChange={(event) => {
-                        setAcceptedTerms(event.target.checked);
-                        setError('');
-                      }}
-                      className="mt-0.5 h-5 w-5 accent-[#65d86d]"
-                    />
-                    <span>
-                      I agree to the <span className="underline">Terms of Service</span> and{' '}
-                      <span className="underline">Privacy Policy</span>.
-                    </span>
+            {step === 'passwordSignIn' ? (
+              <form className="grid gap-3" onSubmit={submitPassword} noValidate>
+                {emailInput}
+                <AuthInput label="Password" type="password" value={password} onChange={value => { setPassword(value); clearFeedback(); }}
+                  autoComplete="current-password" disabled={isBusy} maxLength={MAX_PREVIEW_PASSWORD_LENGTH} />
+                <div className="flex flex-wrap items-center justify-between gap-x-3">
+                  <AuthTextButton disabled={isBusy} onClick={() => openEmailFlow('sign-in')}>Sign in with a code</AuthTextButton>
+                  <AuthTextButton disabled={isBusy} onClick={() => openEmailFlow('reset-password')}>Forgot password?</AuthTextButton>
+                </div>
+                <AuthFeedback message={error || message} isError={Boolean(error)} />
+                <AuthSubmit disabled={isBusy || !emailValid || !password} busy={isBusy}>Sign in</AuthSubmit>
+              </form>
+            ) : step === 'email' ? (
+              <form className="grid gap-3" onSubmit={submitEmail} noValidate>
+                {emailInput}
+                {needsTerms && (
+                  <label className="flex items-start gap-2.5 text-sm font-medium leading-6 text-neutral-600">
+                    <input type="checkbox" checked={acceptedTerms} disabled={isBusy}
+                      onChange={event => setAcceptedTerms(event.target.checked)} className="mt-1 h-[18px] w-[18px] shrink-0 accent-[#236247]" />
+                    <span>I agree to the <span className="underline">Terms of Service</span> and <span className="underline">Privacy Policy</span>.</span>
                   </label>
                 )}
-
-                <AuthFeedback message={feedback} isError={Boolean(error)} />
-
-                <button
-                  type="submit"
-                  disabled={isBusy || !canContinue}
-                  className="mt-12 flex h-16 w-full items-center justify-center gap-3 rounded-full bg-[#11170f] text-xl font-black text-white transition active:scale-[0.99] disabled:bg-neutral-100 disabled:text-neutral-300"
-                >
-                  {loadingProvider === 'email' ? <Loader2 size={24} className="animate-spin" /> : null}
-                  Continue
-                  {loadingProvider !== 'email' && <ArrowRight size={24} />}
-                </button>
+                <AuthFeedback message={error || message} isError={Boolean(error)} />
+                <AuthSubmit disabled={isBusy || !emailValid || (needsTerms && !acceptedTerms) || !codePurpose} busy={isBusy}>
+                  {emailFlow === 'create-account' ? 'Create account' : 'Send code'}
+                </AuthSubmit>
+              </form>
+            ) : step === 'code' ? (
+              <form className="grid gap-3" onSubmit={submitCode} noValidate>
+                <p className="break-words text-sm leading-6 text-neutral-600">Enter the 6-digit code for <strong>{email.trim()}</strong>.</p>
+                <AuthInput label="Verification code" value={verificationCode}
+                  onChange={value => { setVerificationCode(value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
+                  inputMode="numeric" placeholder="000000" autoComplete="one-time-code" maxLength={6} disabled={isBusy} />
+                {demoCode && <p role="status" className="text-sm font-semibold text-neutral-600">Demo code: {demoCode}</p>}
+                <AuthFeedback message={error} isError={Boolean(error)} />
+                <AuthSubmit disabled={isBusy || !codePattern.test(verificationCode)} busy={isBusy}>Verify code</AuthSubmit>
+                <div className="flex justify-center"><AuthTextButton disabled={isBusy} onClick={() => submitEmail()}>Resend code</AuthTextButton></div>
               </form>
             ) : (
-              <form onSubmit={submitCode} className="flex flex-1 flex-col">
-                <h2 className="mb-5 text-center text-[32px] font-black leading-[1.18] tracking-normal text-[#11170f]">
-                  {step === 'bindCode' ? 'Verify your email' : 'Enter your code'}
-                </h2>
-                <p className="mb-14 text-center text-base font-semibold leading-relaxed text-neutral-500">
-                  We sent a 6-digit code to {email}.
-                </p>
-
-                <label className="block">
-                  <span className="mb-3 block text-[18px] font-bold leading-[1.3] text-[#11170f]">Code</span>
-                  <input
-                    value={verificationCode}
-                    onChange={(event) => {
-                      setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6));
-                      setFieldErrors((previous) => ({ ...previous, code: undefined }));
-                      setError('');
-                    }}
-                    placeholder="000000"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    className={`h-16 w-full rounded-2xl border-2 bg-white px-5 text-center text-2xl font-black tracking-[0.22em] text-[#11170f] outline-none transition placeholder:text-neutral-300 ${
-                      fieldErrors.code ? 'border-red-400' : 'border-[#11170f] focus:border-[#65d86d]'
-                    }`}
-                  />
-                  {fieldErrors.code && <p className="mt-3 text-sm font-bold text-red-500">{fieldErrors.code}</p>}
-                </label>
-
-                <button
-                  type="button"
-                  onClick={submitEmail}
-                  disabled={isBusy}
-                  className="mt-5 self-center text-sm font-black text-[#11170f] underline decoration-2 underline-offset-4 disabled:text-neutral-300"
-                >
-                  Resend code
-                </button>
-
-                <AuthFeedback message={feedback} isError={Boolean(error)} />
-
-                <button
-                  type="submit"
-                  disabled={isBusy || !canContinue}
-                  className="mt-12 flex h-16 w-full items-center justify-center gap-3 rounded-full bg-[#11170f] text-xl font-black text-white transition active:scale-[0.99] disabled:bg-neutral-100 disabled:text-neutral-300"
-                >
-                  {loadingProvider === 'email' ? <Loader2 size={24} className="animate-spin" /> : null}
-                  Continue
-                  {loadingProvider !== 'email' && <ArrowRight size={24} />}
-                </button>
+              <form className="grid gap-3" onSubmit={submitPassword} noValidate>
+                <AuthInput label="New password" type="password" value={password} onChange={value => { setPassword(value); clearFeedback(); }}
+                  autoComplete="new-password" disabled={isBusy} hint={`Use a test password with at least ${MIN_PREVIEW_PASSWORD_LENGTH} characters.`} maxLength={MAX_PREVIEW_PASSWORD_LENGTH} />
+                <AuthInput label="Confirm password" type="password" value={confirmation} onChange={value => { setConfirmation(value); clearFeedback(); }}
+                  autoComplete="new-password" disabled={isBusy} hint={passwordMatches ? undefined : 'Passwords do not match.'}
+                  invalid={!passwordMatches} maxLength={MAX_PREVIEW_PASSWORD_LENGTH} />
+                <AuthFeedback message={error} isError={Boolean(error)} />
+                <AuthSubmit disabled={isBusy || password.length < MIN_PREVIEW_PASSWORD_LENGTH || password !== confirmation} busy={isBusy}>
+                  {emailFlow === 'reset-password' ? 'Reset password' : 'Set password'}
+                </AuthSubmit>
               </form>
+            )}
+
+            {showSocial && (
+              <div className="mt-6">
+                <div className="mb-3 flex items-center gap-3 text-sm text-neutral-600 before:h-px before:flex-1 before:bg-neutral-200 after:h-px after:flex-1 after:bg-neutral-200">or</div>
+                <div className="grid grid-cols-2 gap-3" role="group" aria-label="Other sign-in options">
+                  <button type="button" disabled={isBusy} onClick={() => openProviderFlow('google')} className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-neutral-300 text-sm font-semibold">
+                    <Chrome size={18} aria-hidden="true" />Google
+                  </button>
+                  <button type="button" disabled={isBusy} onClick={() => openProviderFlow('apple')} className="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-neutral-300 text-sm font-semibold">
+                    <Apple size={18} aria-hidden="true" className="fill-current" />Apple
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {(step === 'passwordSignIn' || (step === 'email' && emailFlow !== 'bind')) && (
+              <div className="mt-auto flex flex-wrap items-center justify-center gap-x-2 pt-5 text-sm text-neutral-600">
+                {step === 'passwordSignIn' ? (
+                  <>New to MOVEVI? <AuthTextButton disabled={isBusy} onClick={() => openEmailFlow('create-account')}>Create account</AuthTextButton></>
+                ) : (
+                  <>Already have an account? <AuthTextButton disabled={isBusy} onClick={showPasswordSignIn}>Sign in</AuthTextButton></>
+                )}
+              </div>
             )}
           </motion.div>
         )}
@@ -405,24 +320,59 @@ export default function AuthScreen({ onAuthenticated, onContinueAsGuest }: AuthS
   );
 }
 
-interface AuthChoiceButtonProps {
-  icon: ReactNode;
+interface AuthInputProps {
   label: string;
-  disabled?: boolean;
-  onClick: () => void;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: string;
+  type?: 'text' | 'email' | 'password';
+  inputMode?: 'numeric';
+  placeholder?: string;
+  maxLength?: number;
+  hint?: string;
+  invalid?: boolean;
+  disabled: boolean;
 }
 
-function AuthChoiceButton({ icon, label, disabled, onClick }: AuthChoiceButtonProps) {
+function AuthInput({ label, value, onChange, type = 'text', hint, invalid, ...inputProps }: AuthInputProps) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  const protect = type === 'password';
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="grid h-14 w-full grid-cols-[46px_1fr_46px] items-center rounded-full bg-[#F3F3F3] px-4 text-[18px] font-black tracking-[-0.015em] text-[#11170f] transition hover:bg-[#ececec] active:scale-[0.99] disabled:opacity-60"
-    >
-      <span className="flex h-9 w-9 items-center justify-center justify-self-start">{icon}</span>
-      <span className="min-w-0 text-center leading-none">{label}</span>
-      <span aria-hidden="true" />
+    <div className="min-w-0">
+      <label htmlFor={id} className="mb-1.5 block text-sm font-bold">{label}</label>
+      <div className="relative">
+        <input {...inputProps} id={id} type={protect && visible ? 'text' : type} value={value} onChange={event => onChange(event.target.value)}
+          aria-invalid={invalid || undefined} aria-describedby={hint ? id + '-hint' : undefined}
+          autoCapitalize="none" spellCheck={false}
+          className={`h-[52px] w-full rounded-lg border bg-neutral-50 px-3 text-base outline-none focus:border-[#236247] focus:ring-2 focus:ring-[#236247]/20 ${protect ? 'pr-12' : ''} ${invalid ? 'border-red-600' : 'border-neutral-300'}`} />
+        {protect && (
+          <button type="button" onClick={() => setVisible(!visible)} disabled={inputProps.disabled}
+            aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`} aria-controls={id}
+            className="absolute inset-y-1 right-1 flex w-11 items-center justify-center rounded-md text-neutral-600">
+            {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+          </button>
+        )}
+      </div>
+      {hint && <p id={id + '-hint'} className={`mt-1.5 text-sm ${invalid ? 'text-red-700' : 'text-neutral-600'}`}>{hint}</p>}
+    </div>
+  );
+}
+
+function AuthSubmit({ disabled, busy, children }: { disabled: boolean; busy: boolean; children: ReactNode }) {
+  return (
+    <button type="submit" disabled={disabled} aria-busy={busy}
+      className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-lg bg-[#11170f] px-3 text-base font-bold! text-white disabled:bg-neutral-200 disabled:text-neutral-600">
+      {busy && <Loader2 size={17} className="animate-spin" aria-hidden="true" />}{children}
+    </button>
+  );
+}
+
+function AuthTextButton({ onClick, disabled, children }: { onClick: () => void; disabled: boolean; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled}
+      className="min-h-11 rounded-md text-sm! font-semibold! text-[#236247] hover:underline disabled:text-neutral-500">
+      {children}
     </button>
   );
 }
@@ -606,9 +556,10 @@ function AuthFeedback({ message, isError }: AuthFeedbackProps) {
 
   return (
     <motion.div
+      role={isError ? 'alert' : 'status'}
       initial={{ opacity: 0, y: -6 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`mt-6 flex items-start gap-2 rounded-2xl px-4 py-3 text-sm font-bold ${
+      className={`flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold ${
         isError ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'
       }`}
     >

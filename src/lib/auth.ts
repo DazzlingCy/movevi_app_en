@@ -1,4 +1,7 @@
 export type AuthProvider = 'apple' | 'google' | 'email';
+type SocialProvider = Exclude<AuthProvider, 'email'>;
+export type PasswordPurpose = 'create-account' | 'reset-password';
+export type EmailCodePurpose = 'sign-in' | PasswordPurpose | `bind:${SocialProvider}`;
 
 export interface AuthUser {
   id: string;
@@ -21,6 +24,7 @@ interface StoredAccount {
   email: string;
   provider: AuthProvider;
   providerSubjectId?: string;
+  providerSubjects?: Partial<Record<SocialProvider, string>>;
   emailVerified: boolean;
   avatarUrl?: string;
   heightCm?: string;
@@ -40,6 +44,9 @@ export type EmailCodeResult =
   | { ok: true; message: string; code: string }
   | { ok: false; message: string };
 
+type CodeCheck = { ok: true } | { ok: false; message: string };
+type PasswordResult = AuthResult | { ok: true; user?: never };
+
 const AUTH_SESSION_STORAGE_KEY = 'movevi_auth_user';
 const AUTH_ACCOUNTS_STORAGE_KEY = 'movevi_auth_accounts';
 const AUTH_EMAIL_CODES_STORAGE_KEY = 'movevi_auth_email_codes';
@@ -49,6 +56,7 @@ interface StoredEmailCode {
   email: string;
   code: string;
   expiresAt: number;
+  purpose?: EmailCodePurpose;
 }
 
 const socialProfiles: Record<Exclude<AuthProvider, 'email'>, Pick<AuthUser, 'name' | 'provider'> & { subjectId: string }> = {
@@ -65,16 +73,38 @@ const socialProfiles: Record<Exclude<AuthProvider, 'email'>, Pick<AuthUser, 'nam
 };
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
+const emailPattern = /^\S+@\S+\.\S+$/;
+export const MIN_PREVIEW_PASSWORD_LENGTH = 8;
+export const MAX_PREVIEW_PASSWORD_LENGTH = 128;
 
 const createId = () => `user_${Date.now()}_${Math.random().toString(16).slice(2)}`;
 
-const hashPassword = (password: string) => {
-  try {
-    return btoa(unescape(encodeURIComponent(password)));
-  } catch {
-    return password;
-  }
+const getProviderSubject = (account: StoredAccount, provider: SocialProvider) =>
+  account.providerSubjects?.[provider] ?? (account.provider === provider ? account.providerSubjectId : undefined);
+
+const passwordHashScheme = 'pbkdf2-v1';
+const toHex = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+const derivePassword = async (password: string, salt: Uint8Array<ArrayBuffer>) => {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bytes = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', iterations: 600_000, salt }, key, 256);
+  return toHex(new Uint8Array(bytes));
 };
+const hashPassword = async (password: string) => {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return `${passwordHashScheme}:${toHex(salt)}:${await derivePassword(password, salt)}`;
+};
+
+async function verifyPassword(password: string, stored: string) {
+  if (!stored.startsWith(passwordHashScheme + ':')) {
+    // Old demo accounts stored Base64. Rewrite on successful login.
+    const bytes = new TextEncoder().encode(password);
+    return btoa(String.fromCharCode(...bytes)) === stored;
+  }
+  const [, salt, digest] = stored.split(':');
+  if (!/^[0-9a-f]{32}$/.test(salt) || !/^[0-9a-f]{64}$/.test(digest)) return false;
+  const decoded = Uint8Array.from(salt.match(/../g)!, byte => parseInt(byte, 16));
+  return await derivePassword(password, decoded) === digest;
+}
 
 const toUser = (account: StoredAccount): AuthUser => ({
   id: account.id,
@@ -134,7 +164,23 @@ const saveEmailCodes = (codes: StoredEmailCode[]) => {
   localStorage.setItem(AUTH_EMAIL_CODES_STORAGE_KEY, JSON.stringify(codes));
 };
 
-const createEmailCode = () => Math.floor(100000 + Math.random() * 900000).toString();
+const createEmailCode = () => String(100_000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900_000);
+const codeMatchesPurpose = (code: StoredEmailCode, email: string, purpose: EmailCodePurpose) =>
+  code.email === email && (code.purpose ?? 'sign-in') === purpose;
+
+function checkEmailCode(email: string, code: string, purpose: EmailCodePurpose): CodeCheck {
+  if (!emailPattern.test(email)) return { ok: false, message: 'Enter a valid email address.' };
+  const cleanCode = code.trim();
+  if (!/^\d{6}$/.test(cleanCode)) return { ok: false, message: 'Enter the 6-digit code.' };
+  const match = readEmailCodes().find(item => codeMatchesPurpose(item, email, purpose));
+  if (!match) return { ok: false, message: 'Your code expired. Request a new one.' };
+  if (match.code !== cleanCode) return { ok: false, message: 'Incorrect code. Try again.' };
+  return { ok: true };
+}
+
+const consumeEmailCode = (email: string, purpose: EmailCodePurpose) => {
+  saveEmailCodes(readEmailCodes().filter(item => !codeMatchesPurpose(item, email, purpose)));
+};
 
 export const loadAuthSession = (): AuthUser | null => {
   try {
@@ -223,260 +269,154 @@ export const updateAuthProfile = (userId: string, profile: {
   return { ok: true, user };
 };
 
-export const signInWithProvider = (provider: Exclude<AuthProvider, 'email'>): AuthResult => {
+function saveAccount(accounts: StoredAccount[], index: number, account: StoredAccount) {
+  if (index >= 0) accounts[index] = account;
+  else accounts.push(account);
+  saveAccounts(accounts);
+}
+
+function signInAccount(accounts: StoredAccount[], index: number, account: StoredAccount): AuthResult {
+  saveAccount(accounts, index, account);
+  const user = toUser(account);
+  saveAuthSession(user);
+  return { ok: true, user };
+}
+
+export const signInWithProvider = (provider: SocialProvider): AuthResult => {
   const profile = socialProfiles[provider];
-  const now = new Date().toISOString();
   const accounts = readAccounts();
-  const existingIndex = accounts.findIndex(
-    account => account.provider === provider && account.providerSubjectId === profile.subjectId
-  );
+  const index = accounts.findIndex(account => getProviderSubject(account, provider) === profile.subjectId);
+  if (index < 0) return { ok: false, message: 'Link an email address to finish signing in.' };
 
-  if (existingIndex < 0) {
-    return { ok: false, message: 'Link an email address to finish signing in.' };
-  }
-
-  const account: StoredAccount = {
-    ...accounts[existingIndex],
-    name: accounts[existingIndex].name || profile.name,
-    provider,
-    providerSubjectId: profile.subjectId,
+  return signInAccount(accounts, index, {
+    ...accounts[index],
+    name: accounts[index].name || profile.name,
     emailVerified: true,
-    profileCompleted: accounts[existingIndex].profileCompleted ?? true,
-    lastSignedInAt: now,
-  };
-
-  accounts[existingIndex] = account;
-  saveAccounts(accounts);
-  const user = toUser(account);
-  saveAuthSession(user);
-  return { ok: true, user };
+    lastSignedInAt: new Date().toISOString(),
+  });
 };
 
-export const bindProviderEmailAndSignIn = (
-  provider: Exclude<AuthProvider, 'email'>,
-  email: string,
-  code: string
-): AuthResult => {
+export const bindProviderEmailAndSignIn = (provider: SocialProvider, email: string, code: string): AuthResult => {
   const profile = socialProfiles[provider];
   const cleanEmail = normalizeEmail(email);
-  const cleanCode = code.trim();
+  const purpose = `bind:${provider}` as const;
+  const verified = checkEmailCode(cleanEmail, code, purpose);
+  if (verified.ok === false) return verified;
 
-  if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
-    return { ok: false, message: 'Enter a valid email address.' };
-  }
-  if (!/^\d{6}$/.test(cleanCode)) {
-    return { ok: false, message: 'Enter the 6-digit code.' };
-  }
-
-  const codes = readEmailCodes();
-  const matchingCode = codes.find(item => item.email === cleanEmail);
-  if (!matchingCode) {
-    return { ok: false, message: 'Your code expired. Request a new one.' };
-  }
-  if (matchingCode.code !== cleanCode) {
-    return { ok: false, message: 'Incorrect code. Try again.' };
+  const accounts = readAccounts();
+  const providerIndex = accounts.findIndex(account => getProviderSubject(account, provider) === profile.subjectId);
+  const index = accounts.findIndex(account => account.email === cleanEmail);
+  if (providerIndex >= 0 && providerIndex !== index) {
+    return { ok: false, message: 'This sign-in method is already linked to a different email.' };
   }
 
   const now = new Date().toISOString();
-  const accounts = readAccounts();
-  const providerIndex = accounts.findIndex(
-    account => account.provider === provider && account.providerSubjectId === profile.subjectId
-  );
-  const emailIndex = accounts.findIndex(account => account.email === cleanEmail);
-  const existingIndex = providerIndex >= 0 ? providerIndex : emailIndex;
-  const existingAccount = existingIndex >= 0 ? accounts[existingIndex] : null;
-
-  const account: StoredAccount = existingAccount
-    ? {
-        ...existingAccount,
-        name: existingAccount.name || profile.name,
-        email: cleanEmail,
-        provider,
-        providerSubjectId: profile.subjectId,
-        emailVerified: true,
-        profileCompleted: existingAccount.profileCompleted ?? true,
-        lastSignedInAt: now,
-      }
-    : {
-        id: createId(),
-        name: profile.name,
-        email: cleanEmail,
-        provider,
-        providerSubjectId: profile.subjectId,
-        emailVerified: true,
-        profileCompleted: false,
-        createdAt: now,
-        lastSignedInAt: now,
-      };
-
-  if (existingIndex >= 0) {
-    accounts[existingIndex] = account;
-  } else {
-    accounts.push(account);
+  const existing = accounts[index];
+  const linkedSubject = existing && getProviderSubject(existing, provider);
+  if (linkedSubject && linkedSubject !== profile.subjectId) {
+    return { ok: false, message: 'This account is already linked to a different sign-in identity.' };
   }
+  const account: StoredAccount = existing
+    ? { ...existing, providerSubjects: { ...existing.providerSubjects, [provider]: profile.subjectId } }
+    : { id: createId(), name: profile.name, email: cleanEmail, provider, providerSubjectId: profile.subjectId,
+        emailVerified: true, profileCompleted: false, createdAt: now, lastSignedInAt: now };
 
-  saveAccounts(accounts);
-  saveEmailCodes(codes.filter(item => item.email !== cleanEmail));
-  const user = toUser(account);
-  saveAuthSession(user);
-  return { ok: true, user };
+  const result = signInAccount(accounts, index, { ...account, emailVerified: true, lastSignedInAt: now });
+  consumeEmailCode(cleanEmail, purpose);
+  return result;
 };
 
-export const registerWithEmail = (name: string, email: string, password: string): AuthResult => {
+export const requestEmailVerificationCode = (email: string, purpose: EmailCodePurpose = 'sign-in'): EmailCodeResult => {
   const cleanEmail = normalizeEmail(email);
-  const cleanName = name.trim() || getNameFromEmail(cleanEmail);
+  if (!emailPattern.test(cleanEmail)) return { ok: false, message: 'Enter a valid email address.' };
 
-  if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
-    return { ok: false, message: 'Enter a valid email address.' };
-  }
-  if (password.length < 8) {
-    return { ok: false, message: 'Use at least 8 characters.' };
-  }
-
-  const accounts = readAccounts();
-  if (accounts.some(account => account.email === cleanEmail)) {
-    return { ok: false, message: 'An account already exists. Sign in instead.' };
+  if (purpose === 'create-account' || purpose === 'reset-password') {
+    const account = readAccounts().find(account => account.email === cleanEmail);
+    if (purpose === 'create-account' && account) {
+      return { ok: false, message: 'An account already uses this email. Sign in or reset your password.' };
+    }
+    if (purpose === 'reset-password' && !account?.emailVerified) {
+      return { ok: false, message: 'No verified account found for this email. Check your email or create an account.' };
+    }
   }
 
-  const now = new Date().toISOString();
-  const account: StoredAccount = {
-    id: createId(),
-    name: cleanName,
-    email: cleanEmail,
-    provider: 'email',
-    emailVerified: false,
-    profileCompleted: false,
-    passwordHash: hashPassword(password),
-    createdAt: now,
-    lastSignedInAt: now,
-  };
-
-  saveAccounts([...accounts, account]);
-  const user = toUser(account);
-  saveAuthSession(user);
-  return { ok: true, user };
-};
-
-export const requestEmailVerificationCode = (email: string): EmailCodeResult => {
-  const cleanEmail = normalizeEmail(email);
-  if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
-    return { ok: false, message: 'Enter a valid email address.' };
-  }
-
-  const code = createEmailCode();
-  const codes = readEmailCodes().filter(item => item.email !== cleanEmail);
+  const pending = readEmailCodes();
+  let code = createEmailCode();
+  while (pending.some(item => item.email === cleanEmail && item.code === code)) code = createEmailCode();
   saveEmailCodes([
-    ...codes,
-    {
-      email: cleanEmail,
-      code,
-      expiresAt: Date.now() + EMAIL_CODE_TTL_MS,
-    },
+    ...pending.filter(item => !codeMatchesPurpose(item, cleanEmail, purpose)),
+    { email: cleanEmail, code, purpose, expiresAt: Date.now() + EMAIL_CODE_TTL_MS },
   ]);
-
-  return {
-    ok: true,
-    code,
-    message: 'Verification code sent.',
-  };
+  return { ok: true, code, message: 'Verification code ready.' };
 };
 
 export const verifyEmailCodeAndSignIn = (email: string, code: string): AuthResult => {
   const cleanEmail = normalizeEmail(email);
-  const cleanCode = code.trim();
-
-  if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
-    return { ok: false, message: 'Enter a valid email address.' };
-  }
-  if (!/^\d{6}$/.test(cleanCode)) {
-    return { ok: false, message: 'Enter the 6-digit code.' };
-  }
-
-  const codes = readEmailCodes();
-  const matchingCode = codes.find(item => item.email === cleanEmail);
-  if (!matchingCode) {
-    return { ok: false, message: 'Your code expired. Request a new one.' };
-  }
-  if (matchingCode.code !== cleanCode) {
-    return { ok: false, message: 'Incorrect code. Try again.' };
-  }
+  const verified = checkEmailCode(cleanEmail, code, 'sign-in');
+  if (verified.ok === false) return verified;
 
   const now = new Date().toISOString();
   const accounts = readAccounts();
-  const existingIndex = accounts.findIndex(account => account.email === cleanEmail && account.provider === 'email');
-  const account: StoredAccount = existingIndex >= 0
-    ? {
-        ...accounts[existingIndex],
-        profileCompleted: false,
-        emailVerified: true,
-        lastSignedInAt: now,
-      }
-    : {
-        id: createId(),
-        name: getNameFromEmail(cleanEmail),
-        email: cleanEmail,
-        provider: 'email',
-        emailVerified: true,
-        profileCompleted: false,
-        createdAt: now,
-        lastSignedInAt: now,
-      };
-
-  if (existingIndex >= 0) {
-    accounts[existingIndex] = account;
-  } else {
-    accounts.push(account);
-  }
-
-  saveAccounts(accounts);
-  saveEmailCodes(codes.filter(item => item.email !== cleanEmail));
-
-  const user = toUser(account);
-  saveAuthSession(user);
-  return { ok: true, user };
+  const index = accounts.findIndex(account => account.email === cleanEmail);
+  const existing = accounts[index];
+  const account: StoredAccount = existing ?? {
+    id: createId(), name: getNameFromEmail(cleanEmail), email: cleanEmail, provider: 'email',
+    emailVerified: true, profileCompleted: false, createdAt: now, lastSignedInAt: now,
+  };
+  const result = signInAccount(accounts, index, { ...account, emailVerified: true, lastSignedInAt: now });
+  consumeEmailCode(cleanEmail, 'sign-in');
+  return result;
 };
 
-export const signInWithEmail = (email: string, password: string): AuthResult => {
+export const verifyPasswordCode = (email: string, code: string, purpose: PasswordPurpose): CodeCheck =>
+  checkEmailCode(normalizeEmail(email), code, purpose);
+
+export async function savePasswordWithCode(email: string, code: string, password: string, purpose: PasswordPurpose): Promise<PasswordResult> {
   const cleanEmail = normalizeEmail(email);
-  if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
-    return { ok: false, message: 'Enter a valid email address.' };
+  if (password.length < MIN_PREVIEW_PASSWORD_LENGTH || password.length > MAX_PREVIEW_PASSWORD_LENGTH) {
+    return { ok: false, message: `Use ${MIN_PREVIEW_PASSWORD_LENGTH} to ${MAX_PREVIEW_PASSWORD_LENGTH} characters.` };
   }
-  if (!password) {
-    return { ok: false, message: 'Enter your password.' };
-  }
+  const verified = checkEmailCode(cleanEmail, code, purpose);
+  if (verified.ok === false) return verified;
+
+  const passwordHash = await hashPassword(password);
+  const stillVerified = checkEmailCode(cleanEmail, code, purpose);
+  if (stillVerified.ok === false) return stillVerified;
 
   const accounts = readAccounts();
-  const accountIndex = accounts.findIndex(account => account.email === cleanEmail && account.provider === 'email');
-  if (accountIndex < 0) {
-    return { ok: false, message: 'No email account found. Create an account first.' };
+  const index = accounts.findIndex(account => account.email === cleanEmail);
+  const existing = accounts[index];
+  if (purpose === 'reset-password') {
+    if (!existing?.emailVerified) return { ok: false, message: 'No verified account found for this email.' };
+    saveAccount(accounts, index, { ...existing, passwordHash });
+    consumeEmailCode(cleanEmail, purpose);
+    clearAuthSession();
+    return { ok: true };
   }
+  if (existing) return { ok: false, message: 'An account already uses this email. Sign in or reset your password.' };
 
-  const account = accounts[accountIndex];
-  if (account.passwordHash !== hashPassword(password)) {
-    return { ok: false, message: 'Incorrect password.' };
-  }
+  const now = new Date().toISOString();
+  const result = signInAccount(accounts, index, {
+    id: createId(), name: getNameFromEmail(cleanEmail), email: cleanEmail, provider: 'email',
+    emailVerified: true, profileCompleted: false, passwordHash, createdAt: now, lastSignedInAt: now,
+  });
+  consumeEmailCode(cleanEmail, purpose);
+  return result;
+}
 
-  const nextAccount = {
-    ...account,
-    profileCompleted: false,
-    lastSignedInAt: new Date().toISOString(),
-  };
-  accounts[accountIndex] = nextAccount;
-  saveAccounts(accounts);
-
-  const user = toUser(nextAccount);
-  saveAuthSession(user);
-  return { ok: true, user };
-};
-
-export const requestPasswordReset = (email: string): AuthResult => {
+export async function signInWithEmail(email: string, password: string): Promise<AuthResult> {
   const cleanEmail = normalizeEmail(email);
-  if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
-    return { ok: false, message: 'Enter your email first.' };
-  }
+  if (!emailPattern.test(cleanEmail)) return { ok: false, message: 'Enter a valid email address.' };
+  if (!password) return { ok: false, message: 'Enter your password.' };
+  const invalid = { ok: false, message: "That email or password doesn't match. Try again or reset your password." } as const;
+  if (password.length > MAX_PREVIEW_PASSWORD_LENGTH) return invalid;
 
-  return {
-    ok: false,
-    message: 'If that email is registered, a reset link has been sent.',
-  };
-};
+  const account = readAccounts().find(item => item.email === cleanEmail && item.passwordHash);
+  if (!account?.passwordHash || !await verifyPassword(password, account.passwordHash)) return invalid;
+  const passwordHash = account.passwordHash.startsWith(passwordHashScheme + ':') ? account.passwordHash : await hashPassword(password);
+  const accounts = readAccounts();
+  const index = accounts.findIndex(item => item.id === account.id && item.email === cleanEmail && item.passwordHash === account.passwordHash);
+  if (index < 0) return invalid;
+
+  return signInAccount(accounts, index, { ...accounts[index], passwordHash, lastSignedInAt: new Date().toISOString() });
+}

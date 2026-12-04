@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import AuthScreen from './components/AuthScreen';
 import JourneyApp from './components/journey/JourneyApp';
 import ProfileSetupScreen from './components/ProfileSetupScreen';
@@ -56,10 +56,12 @@ export default function App() {
   }
 
   return (
-    <JourneyApp
-      user={authUser}
-      onRequireAuth={() => setGuestMode(false)}
-      onSignOut={handleSignOut}
-    />
+    <Fragment key={authUser?.id ?? 'guest'}>
+      <JourneyApp
+        user={authUser}
+        onRequireAuth={() => setGuestMode(false)}
+        onSignOut={handleSignOut}
+      />
+    </Fragment>
   );
 }

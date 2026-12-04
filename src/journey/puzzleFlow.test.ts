@@ -39,7 +39,7 @@ test('current preview flow: create, simulated join, two own routes, explicit thi
   assert.equal(finishPuzzleDemoPartner(state,now,routes[2]),state,'partner completion requires a full team');
   now++;
   persist(joinPuzzleDemoPartner(state,now));
-  assert.equal(team().members.length,2);assert.equal(team().members[1].name,"Kobayashi.");
+  assert.equal(team().members.length,2);assert.equal(team().members[1].name,"小林");
   assert.equal(joinPuzzleDemoPartner(state,now),state);
   for(let index=0;index<2;index++) {
     now++;const piece=record(index);persist(finishPuzzle(state,team().id,piece,now));
