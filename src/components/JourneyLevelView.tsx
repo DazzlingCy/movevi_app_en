@@ -129,13 +129,13 @@ export default function JourneyLevelView({ state, onBack }: JourneyLevelViewProp
           <section className="level-record-rules-dialog" role="dialog" aria-modal="true" aria-labelledby="level-record-rules-title">
             <header>
               <span><Globe2 aria-hidden="true" /></span>
-              <div><h2 id="level-record-rules-title">{"Hierarchy rules"}</h2><p>{"Redecalation by country and region"}</p></div>
-              <button type="button" onClick={() => setRulesOpen(false)} aria-label="Close Level Rule" autoFocus><X /></button>
+              <div><h2 id="level-record-rules-title">How to level up</h2><p>Progress by country or region</p></div>
+              <button type="button" onClick={() => setRulesOpen(false)} aria-label="Close level rules" autoFocus><X /></button>
             </header>
             <ol>
-              <li><span>1</span><p>{"Completion of the entire route of a city, i.e., to light up the country or region to which it belongs, the global level"} <strong>+1</strong>。</p></li>
-              <li><span>2</span><p>{"Several completed cities in the same country or region count only once, such as Beijing and Shanghai, which are counted as China."}</p></li>
-              <li><span>3</span><p>{"Global upper limit is"} <strong>LV.195</strong>。</p></li>
+              <li><span>1</span><p>Finish every route in a city to complete its country or region and move up <strong>one level</strong>.</p></li>
+              <li><span>2</span><p>Each country or region counts once, even if you finish more than one city there.</p></li>
+              <li><span>3</span><p>The highest level is <strong>195</strong>.</p></li>
             </ol>
           </section>
         </div>

@@ -46,7 +46,7 @@ export default function RunSceneView({ selection, cityAccent, onSelect, onClose 
   useLayoutEffect(() => headingRef.current?.focus({ preventScroll: true }), []);
 
   return (
-    <div id="run-scene-content" lang="zh-CN" className={styles.page} role="dialog" aria-modal="true" aria-labelledby="run-scene-title"
+    <div id="run-scene-content" lang="en-US" className={styles.page} role="dialog" aria-modal="true" aria-labelledby="run-scene-title"
       style={{ '--drawer-theme': themeColor } as CSSProperties}
       onKeyDown={event => { if (event.key === 'Escape') onClose(); }}
       onPointerDown={event => {
@@ -70,15 +70,15 @@ export default function RunSceneView({ selection, cityAccent, onSelect, onClose 
     >
       <div className={styles.panel}>
         <header className={styles.header}>
-          <h1 id="run-scene-title" ref={headingRef} tabIndex={-1}>随时运动</h1>
+          <h1 id="run-scene-title" ref={headingRef} tabIndex={-1}>Run Modes</h1>
         </header>
         <div className={styles.scroll}>
-          <button className={styles.cityMode} type="button" aria-pressed={selection === null} aria-description="按城市浏览跑步路线" onClick={() => onSelect(null)}>
+          <button className={styles.cityMode} type="button" aria-pressed={selection === null} aria-description="Browse routes by city" onClick={() => onSelect(null)}>
             <GalleryHorizontalEnd size={20} strokeWidth={2} aria-hidden="true" />
             <span>{CITY_CARD_MODE_LABEL}</span>
             {selection === null && <Check className={styles.quickCheck} size={16} aria-hidden="true" />}
           </button>
-          <section className={styles.tagChoices} aria-label="运动场景">
+          <section className={styles.tagChoices} aria-label="Run mode categories">
             {cards.map(({ id, label, Icon, cover, mode, alignRight }) => {
               const active = selection?.id === mode.id;
               return (
@@ -92,7 +92,7 @@ export default function RunSceneView({ selection, cityAccent, onSelect, onClose 
           </section>
         </div>
       </div>
-      <button className={styles.dismissArea} type="button" onClick={onClose} aria-label="收起随时运动" />
+      <button className={styles.dismissArea} type="button" onClick={onClose} aria-label="Close Run Modes" />
     </div>
   );
 }

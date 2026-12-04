@@ -17,7 +17,7 @@ interface Props {
   onRouteClick: (route: JourneyRoute, position: number) => void;
 }
 
-const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
+const dateFormatter = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
   month: 'long',
   day: 'numeric',
@@ -33,15 +33,15 @@ export default function DailyRouteRecommendationsView({ cityImageFor, day, recom
   return (
     <main ref={pageRef} className={styles.page} id="main-content">
       <StickyHeroNav overlapHero={false}>
-        <HeroBackButton label="返回首页" onClick={onBack} />
+        <HeroBackButton label="Back to Home" onClick={onBack} />
       </StickyHeroNav>
       <div className={styles.content}>
         <header className={styles.listHeader}>
-          <h1>每日推荐</h1>
+          <h1>Daily Picks</h1>
           <time dateTime={day}>{dateFormatter.format(new Date(day))}</time>
         </header>
-        {!recommendations.length ? <p className={styles.empty}>今日暂无推荐路线</p> : (
-          <ul className={styles.routes} aria-label="每日推荐路线">
+        {!recommendations.length ? <p className={styles.empty}>No route picks today</p> : (
+          <ul className={styles.routes} aria-label="Daily route picks">
             {recommendations.map(({ city, route }, index) => {
               const featured = index === 0;
               const category = getRouteCategory(city.name, route.order);
@@ -56,14 +56,14 @@ export default function DailyRouteRecommendationsView({ cityImageFor, day, recom
                         alt="" fallbackLabel={route.landmarks[0]} loading={index < 3 ? 'eager' : 'lazy'}
                         fetchPriority={featured ? 'high' : 'low'} />
                     </span>
-                    {featured && <span className={styles.kicker}>今日精选</span>}
+                    {featured && <span className={styles.kicker}>Featured today</span>}
                     <span className={styles.routeBody}>
                       <span className={styles.routeMeta}>{city.name}<span className={styles.routeType}>{category}</span></span>
                       <strong>{route.name}</strong>
                       {featured && <span className={styles.landmarks}>{route.landmarks.join(' · ')}</span>}
                     </span>
-                    <span className={styles.metrics}>{route.distanceKm.toFixed(1)} km · 约 {route.durationMinutes} 分钟</span>
-                    <span className={styles.action}>{featured ? '查看路线' : '查看'}</span>
+                    <span className={styles.metrics}>{route.distanceKm.toFixed(1)} km · {route.durationMinutes} min</span>
+                    <span className={styles.action}>{featured ? 'View route' : 'View'}</span>
                   </button>
                 </li>
               );

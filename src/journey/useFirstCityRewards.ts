@@ -33,7 +33,7 @@ export function useFirstCityRewards(initial: FirstCityRewardsState, journey: Jou
       if (!result.success || !result.claim) return result;
       if (!key || !credit(`first-city:${taskId}`, result.claim.amountCents, Date.parse(result.claim.claimedAt))) {
         setStorageFailed(true);
-        return { state:latest.current, success:false, message:'无法保存领取记录，请重试' };
+        return { state:latest.current, success:false, message:'Could not save your reward. Try again.' };
       }
       commit(result.state);
       return result;

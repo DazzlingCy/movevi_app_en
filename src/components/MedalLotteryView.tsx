@@ -17,7 +17,7 @@ interface MedalLotteryViewProps {
   onGoRun: () => void;
 }
 
-const formatNumber = new Intl.NumberFormat('zh-CN');
+const formatNumber = new Intl.NumberFormat('en-US');
 const medalValue = formatNumber.format(COINS_PER_LANDMARK_MEDAL);
 
 function MedalFace({ medal }: { medal: LandmarkMedal }) {
@@ -71,12 +71,12 @@ export default function MedalLotteryView({
     try {
       const coins = await onExchange(selectedIds);
       if (coins) {
-        onToast(`兑换成功，获得 ${formatNumber.format(coins)} 金币`);
+        onToast(`${formatNumber.format(coins)} coins added.`);
       } else {
-        setExchangeError('未能兑换，请确认勋章状态后重试');
+        setExchangeError('These medals could not be traded. Check your selection and try again.');
       }
     } catch {
-      setExchangeError('暂时无法兑换，请重试');
+      setExchangeError('Trade unavailable. Try again.');
     } finally {
       exchangeInProgress.current = false;
       setExchangePending(false);
@@ -84,43 +84,43 @@ export default function MedalLotteryView({
   };
 
   return (
-    <div className={styles.page} lang="zh-CN">
+    <div className={styles.page} lang="en-US">
       <div className={styles.screen} inert={rulesOpen}>
         <header className={styles.nav}>
-          <button type="button" className={styles.iconButton} onClick={onBack} disabled={exchangePending} aria-label="返回福利">
+          <button type="button" className={styles.iconButton} onClick={onBack} disabled={exchangePending} aria-label="Back to Rewards">
             <ChevronLeft size={25} aria-hidden="true" />
           </button>
           <h1>{MEDAL_EXCHANGE_NAME}</h1>
-          <button type="button" className={styles.iconButton} onClick={() => setRulesOpen(true)} aria-label="兑换规则" title="兑换规则" aria-haspopup="dialog">
+          <button type="button" className={styles.iconButton} onClick={() => setRulesOpen(true)} aria-label="Trade rules" title="Trade rules" aria-haspopup="dialog">
             <CircleHelp size={20} aria-hidden="true" />
           </button>
         </header>
 
         <main className={styles.scroll} id="main-content">
-          <ol className={styles.flow} aria-label="兑换步骤">
+          <ol className={styles.flow} aria-label="How medal trades work">
             <li>
               <span className={styles.stepIcon}><Footprints size={18} aria-hidden="true" /></span>
-              <strong>跑完路线，获得景点勋章</strong>
-              <button type="button" className={styles.textButton} onClick={onGoRun} disabled={exchangePending}>去跑步<ChevronRight size={14} aria-hidden="true" /></button>
+              <strong>Finish routes to earn landmark medals</strong>
+              <button type="button" className={styles.textButton} onClick={onGoRun} disabled={exchangePending}>Go for a run<ChevronRight size={14} aria-hidden="true" /></button>
             </li>
             <li>
               <span className={styles.stepIcon}><Coins size={18} aria-hidden="true" /></span>
               <div className={styles.flowCopy}>
-                <strong>用勋章兑换金币</strong>
-                <p>1 枚勋章兑 <b>{medalValue} 金币</b></p>
+                <strong>Trade medals for coins</strong>
+                <p>1 medal = <b>{medalValue} coins</b></p>
               </div>
             </li>
           </ol>
 
           <section className={styles.collection} aria-labelledby={heading('available')}>
             <div className={styles.sectionHeading}>
-              <h2 id={heading('available')}>可兑换勋章 <span>{formatNumber.format(availableMedals.length)} 枚</span></h2>
+              <h2 id={heading('available')}>Available medals <span>{formatNumber.format(availableMedals.length)}</span></h2>
               {availableMedals.length > 1 && (
-                <button type="button" className={styles.textButton} onClick={toggleAll} disabled={exchangePending}>{allSelected ? '取消全选' : '全选'}</button>
+                <button type="button" className={styles.textButton} onClick={toggleAll} disabled={exchangePending}>{allSelected ? 'Deselect all' : 'Select all'}</button>
               )}
             </div>
             {availableMedals.length ? (
-              <ul className={styles.medalGrid} aria-label="选择要兑换的勋章">
+              <ul className={styles.medalGrid} aria-label="Select medals to trade">
                 {availableMedals.map(medal => (
                   <li key={medal.id}>
                     <button className={styles.medalButton} type="button" disabled={exchangePending} aria-pressed={selectedMedals.has(medal.id)} onClick={() => toggleMedal(medal.id)}>
@@ -131,18 +131,18 @@ export default function MedalLotteryView({
                 ))}
               </ul>
             ) : (
-              <div className={styles.empty}><Medal size={22} aria-hidden="true" /><p>暂无可兑换勋章</p></div>
+              <div className={styles.empty}><Medal size={22} aria-hidden="true" /><p>No medals available to trade</p></div>
             )}
           </section>
 
           <details className={styles.history}>
-            <summary><Medal size={17} aria-hidden="true" /><strong>已兑换勋章</strong><span>{formatNumber.format(exchangedMedals.length)} 枚</span><ChevronRight size={15} aria-hidden="true" /></summary>
+            <summary><Medal size={17} aria-hidden="true" /><strong>Traded medals</strong><span>{formatNumber.format(exchangedMedals.length)}</span><ChevronRight size={15} aria-hidden="true" /></summary>
             {exchangedMedals.length ? (
-              <ul className={styles.medalGrid} aria-label="已兑换勋章">
+              <ul className={styles.medalGrid} aria-label="Traded medals">
                 {exchangedMedals.map(medal => <li className={styles.historyMedal} key={medal.id}><MedalFace medal={medal} /></li>)}
               </ul>
             ) : (
-              <div className={styles.empty}><p>暂无兑换记录</p></div>
+              <div className={styles.empty}><p>No medals traded yet</p></div>
             )}
           </details>
         </main>
@@ -151,19 +151,19 @@ export default function MedalLotteryView({
           {exchangeError && <p className={styles.error} role="alert">{exchangeError}</p>}
           <button type="button" className={styles.primary} onClick={() => void exchangeSelected()} disabled={!selectedCount || exchangePending}>
             <ArrowLeftRight size={18} aria-hidden="true" />
-            {exchangePending ? '兑换中…' : selectedCount ? `兑换 ${formatNumber.format(selectedCount * COINS_PER_LANDMARK_MEDAL)} 金币` : '兑换金币'}
+            {exchangePending ? 'Trading...' : selectedCount ? `Trade for ${formatNumber.format(selectedCount * COINS_PER_LANDMARK_MEDAL)} coins` : 'Trade for coins'}
           </button>
         </footer>
       </div>
 
       {rulesOpen && (
         <Modal labelId={heading('rules')} onClose={() => setRulesOpen(false)} className={styles.dialog} backdropClassName={styles.backdrop}>
-          <h2 id={heading('rules')}>兑换规则</h2>
+          <h2 id={heading('rules')}>Trade rules</h2>
           <div className={styles.rules}>
-            <p>完成城市路线可获得景点勋章。每枚勋章可兑换 {medalValue} 金币，且只能兑换一次。</p>
-            <p>支持批量兑换。兑换所得计入金币余额，可在「我的钱包」查看记录。</p>
+            <p>Finish city routes to earn landmark medals. Each medal is worth {medalValue} coins and can be traded once.</p>
+            <p>Trade one or more medals at a time. Coins go to your wallet, where you can view your transaction history.</p>
           </div>
-          <button type="button" className={styles.primary} onClick={() => setRulesOpen(false)}>知道了</button>
+          <button type="button" className={styles.primary} onClick={() => setRulesOpen(false)}>Got it</button>
         </Modal>
       )}
     </div>

@@ -31,18 +31,18 @@ export default function RunSceneContentView({ scene, homeControls, routeIndex, o
           <strong>{entry.title}</strong>
           <span className={styles.landmarks}>{route.name.replace(/\s*·\s*/g, ' ')}</span>
         </span>
-        <span className={styles.metrics}>{route.distanceKm.toFixed(1)} km · 约 {route.durationMinutes} 分钟</span>
-        <button className={styles.action} type="button" onClick={() => onRouteClick(entry, route, index)} aria-label={`查看${entry.title}路线`}>查看路线</button>
+        <span className={styles.metrics}>{route.distanceKm.toFixed(1)} km · {route.durationMinutes} min</span>
+        <button className={styles.action} type="button" onClick={() => onRouteClick(entry, route, index)} aria-label={`View route: ${entry.title}`}>View route</button>
       </article>
     );
   });
 
   return (
-    <main lang="zh-CN" className={styles.page + ' ' + styles.sceneHome} style={backdropStyle} id="main-content">
+    <main lang="en-US" className={styles.page + ' ' + styles.sceneHome} style={backdropStyle} id="main-content">
       <header className={styles.homeBar}>{homeControls}</header>
       <div className={styles.content}>
         <h1 className="sr-only">{scene.label}</h1>
-        <div className={styles.sceneRail} aria-label={scene.label + '场景'}>
+        <div className={styles.sceneRail} aria-label={scene.label + ' routes'}>
           <RouteCardRail items={cards} initialIndex={routeIndex} onSelect={index => {
             setActiveIndex(index);
             onRouteIndexChange(index);

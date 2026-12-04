@@ -10,22 +10,22 @@ interface RunModeExperience {
   smartSpeed?: { profile: SmartSpeedProfile; description: string };
 }
 
-const weekendTrack: RunMusicTrack = { file: 'review-weekend.wav', cues: [{ at: 0, line: '周末慢跑' }] };
-const deskBreakTrack: RunMusicTrack = { file: 'review-desk-break.wav', cues: [{ at: 0, line: '轻松起步' }] };
-const inclineTrack: RunMusicTrack = { file: 'review-incline.wav', cues: [{ at: 0, line: '坡度训练' }] };
+const weekendTrack: RunMusicTrack = { file: 'review-weekend.wav', cues: [{ at: 0, line: 'Weekend Run' }] };
+const deskBreakTrack: RunMusicTrack = { file: 'review-desk-break.wav', cues: [{ at: 0, line: 'Easy Start' }] };
+const inclineTrack: RunMusicTrack = { file: 'review-incline.wav', cues: [{ at: 0, line: 'Hill Training' }] };
 
 const modeExperiences = new Map<string, RunModeExperience>([
   ['tag:purpose:改善久坐状态', {
     track: deskBreakTrack,
-    smartSpeed: { profile: 'desk-break', description: '轻松起步，逐渐提速' },
+    smartSpeed: { profile: 'desk-break', description: 'Start easy and build speed gradually.' },
   }],
   ['tag:lifestyle:周末居家', {
     track: weekendTrack,
-    smartSpeed: { profile: 'weekend-home', description: '匀速慢跑，平缓收尾' },
+    smartSpeed: { profile: 'weekend-home', description: 'Settle into a steady jog and finish with a cooldown.' },
   }],
   ['tag:training:坡度训练', {
     track: inclineTrack,
-    smartSpeed: { profile: 'incline', description: '分段提速与回落' },
+    smartSpeed: { profile: 'incline', description: 'Alternate faster stretches with recovery.' },
   }],
 ]);
 

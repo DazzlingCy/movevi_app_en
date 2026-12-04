@@ -66,11 +66,11 @@ export function observeFirstCityRewards(state: FirstCityRewardsState, connected:
 }
 
 export function claimFirstCityReward(state: FirstCityRewardsState, taskId: FirstCityTaskId, now = Date.now()) {
-  if (!isTaskId(taskId)) return { state, success:false, message:'奖励任务不存在' };
-  if (state.claims.some(claim => claim.taskId === taskId)) return { state, success:false, message:'这项奖励已领取' };
-  if (!state.achievedTaskIds.includes(taskId)) return { state, success:false, message:'完成任务后即可领取奖励' };
+  if (!isTaskId(taskId)) return { state, success:false, message:'This reward is unavailable.' };
+  if (state.claims.some(claim => claim.taskId === taskId)) return { state, success:false, message:'You already claimed this reward.' };
+  if (!state.achievedTaskIds.includes(taskId)) return { state, success:false, message:'Finish the task to claim your reward.' };
   const claim: FirstCityRewardClaim = { taskId, amountCents:FIRST_CITY_REWARDS[taskId], claimedAt:new Date(now).toISOString() };
-  return { state:{ ...state, claims:[...state.claims, claim] }, success:true, message:`已领取 ${formatRewardCents(claim.amountCents)}`, claim };
+  return { state:{ ...state, claims:[...state.claims, claim] }, success:true, message:`You claimed ${formatRewardCents(claim.amountCents)}.`, claim };
 }
 
 export function completeFirstCityRoute(state: FirstCityRewardsState, cityId: string, routeId: string): FirstCityRewardsState {

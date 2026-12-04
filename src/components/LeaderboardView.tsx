@@ -29,30 +29,30 @@ const avatars = [
 
 const leaderboardData: Record<EquipmentCategory, LeaderboardUser[]> = {
   treadmill: [
-    { id: 1, name: '极光闪电', avatar: avatars[0], level: 186 },
-    { id: 2, name: '城市探险家', avatar: avatars[1], level: 174 },
-    { id: 3, name: '追光者·星', avatar: avatars[2], level: 168 },
-    { id: 4, name: '夜行猎手', avatar: avatars[3], level: 151 },
-    { id: 5, name: '风行无阻', avatar: avatars[4], level: 146 },
-    { id: 6, name: '地球狂奔', avatar: avatars[5], level: 139 },
-    { id: 7, name: '阿兹特克', avatar: avatars[6], level: 128 },
-    { id: 8, name: '超越极限', avatar: avatars[7], level: 116 }
+    { id: 1, name: 'Aurora Stride', avatar: avatars[0], level: 186 },
+    { id: 2, name: 'City Explorer', avatar: avatars[1], level: 174 },
+    { id: 3, name: 'Chasing Starlight', avatar: avatars[2], level: 168 },
+    { id: 4, name: 'Night Runner', avatar: avatars[3], level: 151 },
+    { id: 5, name: 'Wind Runner', avatar: avatars[4], level: 146 },
+    { id: 6, name: 'Around the World', avatar: avatars[5], level: 139 },
+    { id: 7, name: 'Aztec', avatar: avatars[6], level: 128 },
+    { id: 8, name: 'Beyond Limits', avatar: avatars[7], level: 116 }
   ],
   'walking-pad': [
-    { id: 11, name: '漫步云端', avatar: avatars[4], level: 172 },
-    { id: 12, name: '日行万步', avatar: avatars[2], level: 165 },
-    { id: 13, name: '轻盈步履', avatar: avatars[6], level: 157 },
-    { id: 14, name: '城市慢游者', avatar: avatars[0], level: 143 },
-    { id: 15, name: '一路向前', avatar: avatars[7], level: 132 },
-    { id: 16, name: '晨光漫行', avatar: avatars[1], level: 124 },
-    { id: 17, name: '步履不停', avatar: avatars[5], level: 118 },
-    { id: 18, name: '万步达人', avatar: avatars[3], level: 109 }
+    { id: 11, name: 'Cloud Walker', avatar: avatars[4], level: 172 },
+    { id: 12, name: '10K Steps', avatar: avatars[2], level: 165 },
+    { id: 13, name: 'Light Stride', avatar: avatars[6], level: 157 },
+    { id: 14, name: 'City Stroller', avatar: avatars[0], level: 143 },
+    { id: 15, name: 'Keep Moving', avatar: avatars[7], level: 132 },
+    { id: 16, name: 'Sunrise Walker', avatar: avatars[1], level: 124 },
+    { id: 17, name: 'One More Step', avatar: avatars[5], level: 118 },
+    { id: 18, name: 'Step Champ', avatar: avatars[3], level: 109 }
   ]
 };
 
 const equipmentTabs = [
-  { id: 'treadmill', label: '跑步机', icon: Activity, previewRank: 142 },
-  { id: 'walking-pad', label: '走步机', icon: Footprints, previewRank: 186 }
+  { id: 'treadmill', label: 'Treadmill', icon: Activity, previewRank: 142 },
+  { id: 'walking-pad', label: 'Walking Pad', icon: Footprints, previewRank: 186 }
 ] as const;
 
 export default function LeaderboardView({ onBack, currentLevel }: LeaderboardViewProps) {
@@ -66,12 +66,12 @@ export default function LeaderboardView({ onBack, currentLevel }: LeaderboardVie
   return (
     <main className={`leaderboard-page leaderboard-page--${category}`} id="main-content">
       <header className="leaderboard-header">
-        <button type="button" onClick={onBack} aria-label="返回世界页"><ChevronLeft /></button>
-        <div><h1>全球排行榜</h1></div>
-        <button type="button" onClick={() => setShowRules(true)} aria-label="查看排行榜规则"><Info /><span>规则</span></button>
+        <button type="button" onClick={onBack} aria-label="Back to World"><ChevronLeft /></button>
+        <div><h1>Global Leaderboard</h1></div>
+        <button type="button" onClick={() => setShowRules(true)} aria-label="View leaderboard rules"><Info /><span>Rules</span></button>
       </header>
 
-      <div className="leaderboard-tabs" role="group" aria-label="设备类型">
+      <div className="leaderboard-tabs" role="group" aria-label="Device type">
         {equipmentTabs.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(id)}>
             <Icon aria-hidden="true" /><span>{label}</span>
@@ -87,7 +87,7 @@ export default function LeaderboardView({ onBack, currentLevel }: LeaderboardVie
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.2 }}
-          aria-label={`${selectedEquipment.label}排行榜`}
+          aria-label={`${selectedEquipment.label} leaderboard`}
         >
           <div className="leaderboard-podium">
             {podiumOrder.map((user, podiumIndex) => {
@@ -104,7 +104,7 @@ export default function LeaderboardView({ onBack, currentLevel }: LeaderboardVie
             })}
           </div>
 
-          <div className="leaderboard-list-heading"><span>全球排名</span><span>环球等级</span></div>
+          <div className="leaderboard-list-heading"><span>Global rank</span><span>World level</span></div>
           <div className="leaderboard-list">
             {ranking.slice(3).map((user, index) => (
               <motion.article key={user.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: index * 0.035 }}>
@@ -118,11 +118,11 @@ export default function LeaderboardView({ onBack, currentLevel }: LeaderboardVie
         </motion.section>
       </AnimatePresence>
 
-      <aside className="leaderboard-current" aria-label={`我的排名 ${currentRank}，环球等级 LV.${currentLevel}`}>
+      <aside className="leaderboard-current" aria-label={`Your rank: ${currentRank}. World level: ${currentLevel}.`}>
         <b>{currentRank}</b>
-        <span className="leaderboard-current__avatar">我</span>
-        <div><small>我的排名</small><strong>沐小六</strong></div>
-        <p><strong>LV.{currentLevel}</strong><span>环球等级</span></p>
+        <span className="leaderboard-current__avatar" aria-hidden="true">Y</span>
+        <div><strong>Your rank</strong></div>
+        <p><strong>LV.{currentLevel}</strong><span>World level</span></p>
       </aside>
 
       <AnimatePresence>
@@ -139,11 +139,11 @@ export default function LeaderboardView({ onBack, currentLevel }: LeaderboardVie
               transition={{ type: 'spring', stiffness: 360, damping: 30 }}
               onClick={event => event.stopPropagation()}
             >
-              <header><div><small>排名规则</small><h2 id="leaderboard-rules-title">怎样提升排名？</h2></div><button type="button" onClick={() => setShowRules(false)} aria-label="关闭规则"><X /></button></header>
+              <header><div><small>Leaderboard rules</small><h2 id="leaderboard-rules-title">How rankings work</h2></div><button type="button" onClick={() => setShowRules(false)} aria-label="Close rules"><X /></button></header>
               <ol>
-                <li><b>01</b><p><strong>按环球等级排名</strong><span>每完成一个国家或地区，环球等级提升一级。</span></p></li>
-                <li><b>02</b><p><strong>设备榜单独立展示</strong><span>跑步机与走步机用户分别进入对应榜单。</span></p></li>
-                <li><b>03</b><p><strong>同等级按累计里程排序</strong><span>环球等级相同时，用户累计运动里程越多，排名越靠前。</span></p></li>
+                <li><b>01</b><p><strong>World level comes first</strong><span>Complete a new country or region to move up one level.</span></p></li>
+                <li><b>02</b><p><strong>Separate device rankings</strong><span>Treadmills and walking pads have separate leaderboards.</span></p></li>
+                <li><b>03</b><p><strong>Distance breaks ties</strong><span>At the same level, runners with more total distance rank higher.</span></p></li>
               </ol>
             </motion.section>
           </motion.div>

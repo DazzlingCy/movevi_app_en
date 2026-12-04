@@ -33,29 +33,11 @@
 }
 .home-run-mode-entry svg { width:16px; height:16px; flex-shrink:0; color:var(--run-mode-accent); }
 .home-run-mode-entry:focus-visible { outline: 2px solid var(--run-mode-accent); outline-offset: 2px; }
-.home-run-mode-label { display: block; max-inline-size: 4em; overflow: hidden; white-space: nowrap; }
-.home-run-mode-label[data-scroll] { flex: none; inline-size: 4em; }
-.home-run-mode-label__track {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1em;
-  inline-size: max-content;
-  animation: home-run-mode-scroll 3.4s ease-in-out infinite alternate;
-}
-@keyframes home-run-mode-scroll {
-  0%, 25% { transform: translateX(0); }
-  75%, 100% { transform: translateX(calc(4em - 100%)); }
-}
-.home-run-mode-entry:focus-visible .home-run-mode-label__track { animation-play-state: paused; }
-[data-reduced-motion='true'] .home-run-mode-label__track { animation: none; }
-@media (prefers-reduced-motion: reduce) {
-  .home-run-mode-label__track { animation: none; }
-}
 .city-new-badge { position:absolute; padding:1px 5px; border:1px solid #1d1929; border-radius:6px; background:#ffce9c; color:#332018; font-size:9px; font-weight:750; line-height:12px; letter-spacing:.03em; pointer-events:none; }
 .home-city-list-entry__new { top:-5px; right:-7px; }
 
 @media (max-width: 380px) {
-  .home-commandbar .home-run-mode-entry:not([data-mode-selected]) .home-run-mode-label { display: none; }
+  .home-commandbar .home-run-mode-label { display: none; }
 }
 
 .bottom-nav__reward-badge {

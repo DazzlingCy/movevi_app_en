@@ -9,8 +9,8 @@ export interface LandmarkMedal {
 
 export const COINS_PER_LANDMARK_MEDAL = 500;
 export const MEDAL_LOTTERY_DRAW_COST = 500;
-export const COIN_LOTTERY_NAME = '金币抽奖';
-export const MEDAL_EXCHANGE_NAME = '勋章兑金币';
+export const COIN_LOTTERY_NAME = 'Coin Draw';
+export const MEDAL_EXCHANGE_NAME = 'Trade Medals';
 
 export function getMedalLandmarks(route: Pick<JourneyRoute, 'landmarks' | 'medalLandmarks'>) {
   return [...new Set(route.medalLandmarks ?? route.landmarks)];
@@ -31,12 +31,12 @@ export function getRunMedals(route: JourneyRoute, runId: string): LandmarkMedal[
 }
 
 export const MEDAL_LOTTERY_PRIZES = [
-  { level: '一等奖', cents: 1660, count: 1 },
-  { level: '二等奖', cents: 1260, count: 2 },
-  { level: '三等奖', cents: 660, count: 2 },
-  { level: '四等奖', cents: 240, count: 10 },
-  { level: '五等奖', cents: 166, count: 11 },
-  { level: '六等奖', cents: 1, count: 274 },
+  { level: '1st Prize', cents: 1660, count: 1 },
+  { level: '2nd Prize', cents: 1260, count: 2 },
+  { level: '3rd Prize', cents: 660, count: 2 },
+  { level: '4th Prize', cents: 240, count: 10 },
+  { level: '5th Prize', cents: 166, count: 11 },
+  { level: '6th Prize', cents: 1, count: 274 },
 ] as const;
 
 export const MEDAL_LOTTERY_POOL_SIZE = MEDAL_LOTTERY_PRIZES.reduce((total, prize) => total + prize.count, 0);

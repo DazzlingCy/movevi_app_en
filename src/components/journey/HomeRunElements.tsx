@@ -5,7 +5,7 @@ import { dailyGoalPercentage, DEFAULT_DAILY_GOAL_KM, isValidDailyGoal } from '..
 import Modal from './Modal';
 import styles from './HomeRunElements.module.css';
 
-const distanceFormatter = new Intl.NumberFormat('zh-CN', { minimumFractionDigits:1, maximumFractionDigits:3, useGrouping:false });
+const distanceFormatter = new Intl.NumberFormat('en-US', { minimumFractionDigits:1, maximumFractionDigits:3, useGrouping:false });
 
 export function RunIcon({ animated = false }: { animated?: boolean }) {
   return <svg className={animated ? styles.runningFigure : undefined} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -21,7 +21,7 @@ export function RunIcon({ animated = false }: { animated?: boolean }) {
 export function CityRunProgress({ cityName, completed, total, current }: { cityName: string; completed: number; total: number; current: boolean }) {
   const count = Math.min(total, Math.max(0, completed));
   const finished = total > 0 && count === total;
-  return <div className={styles.track} data-state={finished ? 'completed' : current ? 'current' : 'locked'} role="progressbar" aria-label={`${cityName}跑步路线进度`} aria-valuemin={0} aria-valuemax={total} aria-valuenow={count} aria-valuetext={`已完成 ${count} / ${total} 条路线`}>
+  return <div className={styles.track} data-state={finished ? 'completed' : current ? 'current' : 'locked'} role="progressbar" aria-label={`${cityName} route progress`} aria-valuemin={0} aria-valuemax={total} aria-valuenow={count} aria-valuetext={`${count} of ${total} routes complete`}>
     <div className={styles.segments} aria-hidden="true" style={{ gridTemplateColumns: `repeat(${Math.max(1,total)}, minmax(0, 1fr))` }}>
       {Array.from({ length: total }, (_, index) => (
         <i key={index} data-complete={index < count} data-latest={current && !finished && index === count - 1} />
@@ -51,7 +51,7 @@ function DailyGoalRing({ distanceKm, goalKm, animate }: { distanceKm: number; go
     motion.addEventListener('change', cancel);
     return () => { cancel(); motion.removeEventListener('change', cancel); };
   }, [percentage, goalKm, animate]);
-  return <div className={styles.goalRing} data-state={state} data-complete={percentage === 100} role="progressbar" aria-label="今日里程目标" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage} aria-valuetext={`${state === 'empty' ? '尚未开始，' : state === 'complete' ? '目标已达成，' : ''}已完成 ${percentage}%，今日 ${distanceKm} 公里，目标 ${goalKm} 公里`}>
+  return <div className={styles.goalRing} data-state={state} data-complete={percentage === 100} role="progressbar" aria-label="Daily distance goal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage} aria-valuetext={`${state === 'empty' ? 'Not started. ' : state === 'complete' ? 'Goal reached. ' : ''}${percentage}% complete, ${distanceKm} of ${goalKm} km today`}>
     <svg viewBox="0 0 60 60" aria-hidden="true">
       <circle className={styles.goalTrack} cx="30" cy="30" r="25" />
       <circle ref={fill} className={styles.goalFill} cx="30" cy="30" r="25" pathLength="100" strokeDasharray="100" strokeDashoffset={100 - percentage} strokeOpacity={percentage > 0 ? 1 : 0} />
@@ -63,13 +63,13 @@ function DailyGoalRing({ distanceKm, goalKm, animate }: { distanceKm: number; go
 export function TodayExerciseSummary({ today, goalKm, animate, onEdit }: { today: RunResult; goalKm: number; animate: boolean; onEdit: () => void }) {
   const distance = distanceFormatter.format(today.distanceKm);
   const state = today.distanceKm >= goalKm ? 'complete' : today.distanceKm <= 0 ? 'empty' : 'active';
-  return <section className={styles.dailySummary} data-state={state} role="group" aria-label="今日运动数据">
-        <button className={styles.editGoalAction} type="button" aria-label={`编辑今日目标，当前 ${goalKm} 公里`} aria-haspopup="dialog" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onEdit(); }} />
-        <span className={styles.dailyLabel}>今日运动<Pencil aria-hidden="true" /></span>
+  return <section className={styles.dailySummary} data-state={state} role="group" aria-label="Daily activity">
+        <button className={styles.editGoalAction} type="button" aria-label={`Edit daily goal, currently ${goalKm} km`} aria-haspopup="dialog" onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onEdit(); }} />
+        <span className={styles.dailyLabel}>Today<Pencil aria-hidden="true" /></span>
         <DailyGoalRing distanceKm={today.distanceKm} goalKm={goalKm} animate={animate} />
-        <strong className={styles.dailyDistance} aria-label={`今日跑步 ${distance} 公里`}>{distance}<small>km</small></strong>
+        <strong className={styles.dailyDistance} aria-label={`${distance} kilometers today`}>{distance}<small>km</small></strong>
         <span className={styles.dailyTarget}>
-          {state === 'empty' ? <span>待开始</span> : <span>目标</span>}
+          {state === 'empty' ? <span>Not started</span> : <span>Goal</span>}
           <span className={styles.targetDistance}>{goalKm} km</span>
         </span>
     </section>;
@@ -83,23 +83,23 @@ export function DailyGoalEditor({ goalKm, onSave, onClose }: { goalKm: number; o
     <form noValidate onSubmit={event => {
       event.preventDefault();
       const value = Number(draft);
-      if (!isValidDailyGoal(value)) { setError('请输入 0.1–100 公里，最多一位小数'); return; }
+      if (!isValidDailyGoal(value)) { setError('Enter 0.1 to 100 km, with up to one decimal place.'); return; }
       onSave(value);
     }}>
-      <header><h2 id={`${id}-title`}>今日运动目标</h2><button type="button" className={styles.closeGoal} aria-label="关闭目标设置" onClick={onClose}><X aria-hidden="true" /></button></header>
-      <label htmlFor={`${id}-distance`}>里程目标</label>
-      <div className={styles.goalInput}><input id={`${id}-distance`} type="number" inputMode="decimal" min="0.1" max="100" step="0.1" value={draft} onChange={event => { setDraft(event.target.value); setError(''); }} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} /><span>公里</span></div>
-      <div className={styles.goalPresets} role="group" aria-label="快捷目标">{[3,DEFAULT_DAILY_GOAL_KM,10].map(value => <button type="button" key={value} aria-pressed={Number(draft) === value} onClick={() => { setDraft(String(value)); setError(''); }}>{value} 公里</button>)}</div>
+      <header><h2 id={`${id}-title`}>Daily distance goal</h2><button type="button" className={styles.closeGoal} aria-label="Close goal settings" onClick={onClose}><X aria-hidden="true" /></button></header>
+      <label htmlFor={`${id}-distance`}>Distance goal</label>
+      <div className={styles.goalInput}><input id={`${id}-distance`} type="number" inputMode="decimal" min="0.1" max="100" step="0.1" value={draft} onChange={event => { setDraft(event.target.value); setError(''); }} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} /><span>km</span></div>
+      <div className={styles.goalPresets} role="group" aria-label="Suggested goals">{[3,DEFAULT_DAILY_GOAL_KM,10].map(value => <button type="button" key={value} aria-pressed={Number(draft) === value} onClick={() => { setDraft(String(value)); setError(''); }}>{value} km</button>)}</div>
       {error && <p id={`${id}-error`} className={styles.goalError} role="alert">{error}</p>}
-      <button className={styles.saveGoal} type="submit">保存目标</button>
+      <button className={styles.saveGoal} type="submit">Save goal</button>
     </form>
   </Modal></div>;
 }
 
 export function HomeSportStats({ cumulative }: { cumulative: RunResult }) {
-  return <div className={styles.cityTotals} role="group" aria-label="城市累计运动数据">
-      <div><span><Footprints aria-hidden="true" />里程</span><strong aria-label={`累计里程 ${cumulative.distanceKm.toFixed(1)} 公里`}>{cumulative.distanceKm.toFixed(1)}<small>km</small></strong></div>
-      <div><span><Clock3 aria-hidden="true" />时长</span><strong aria-label={`累计时长 ${(cumulative.durationSeconds / 3600).toFixed(1)} 小时`}>{(cumulative.durationSeconds / 3600).toFixed(1)}<small>h</small></strong></div>
-      <div><span><Flame aria-hidden="true" />消耗</span><strong aria-label={`累计消耗 ${Math.round(cumulative.calories)} 千卡`}>{Math.round(cumulative.calories).toLocaleString('zh-CN')}<small>kcal</small></strong></div>
+  return <div className={styles.cityTotals} role="group" aria-label="City workout totals">
+      <div><span><Footprints aria-hidden="true" />Distance</span><strong aria-label={`Total distance: ${cumulative.distanceKm.toFixed(1)} kilometers`}>{cumulative.distanceKm.toFixed(1)}<small>km</small></strong></div>
+      <div><span><Clock3 aria-hidden="true" />Time</span><strong aria-label={`Total time: ${(cumulative.durationSeconds / 3600).toFixed(1)} hours`}>{(cumulative.durationSeconds / 3600).toFixed(1)}<small>h</small></strong></div>
+      <div><span><Flame aria-hidden="true" />Calories</span><strong aria-label={`Calories burned: ${Math.round(cumulative.calories)}`}>{Math.round(cumulative.calories).toLocaleString('en-US')}<small>kcal</small></strong></div>
       </div>;
 }

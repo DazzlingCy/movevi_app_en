@@ -162,9 +162,8 @@ export function getMedalLotteryDayStock(ledger: CoinLedger, at: number) {
 }
 
 export function formatMedalDrawPrize(entry: MedalDrawEntry) {
-  const { level } = MEDAL_LOTTERY_PRIZES[entry.prizeIndex];
-  const cents = entry.prizeCents ?? (level === '四等奖' ? PREVIOUS_FOURTH_PRIZE_CENTS
-    : level === '六等奖' ? LEGACY_SIXTH_PRIZE_CENTS : medalPrizeCents(entry.prizeIndex));
+  const cents = entry.prizeCents ?? (entry.prizeIndex === 3 ? PREVIOUS_FOURTH_PRIZE_CENTS
+    : entry.prizeIndex === 5 ? LEGACY_SIXTH_PRIZE_CENTS : medalPrizeCents(entry.prizeIndex));
   return formatCashValue(cents);
 }
 
@@ -355,8 +354,8 @@ export function readCoinLedger(raw: string | null): CoinLedger {
           : entry.kind === 'medal-draw' ? MEDAL_DRAW_LEDGER_COSTS.includes(entry.coins) && Number.isInteger(entry.prizeIndex)
             && entry.prizeIndex >= 0 && entry.prizeIndex < MEDAL_LOTTERY_PRIZES.length
             && (entry.prizeCents === undefined || entry.prizeCents === medalPrizeCents(entry.prizeIndex)
-              || (MEDAL_LOTTERY_PRIZES[entry.prizeIndex].level === '一等奖' && entry.prizeCents === PREVIOUS_FIRST_PRIZE_CENTS)
-              || (MEDAL_LOTTERY_PRIZES[entry.prizeIndex].level === '四等奖' && entry.prizeCents === PREVIOUS_FOURTH_PRIZE_CENTS))
+              || (entry.prizeIndex === 0 && entry.prizeCents === PREVIOUS_FIRST_PRIZE_CENTS)
+              || (entry.prizeIndex === 3 && entry.prizeCents === PREVIOUS_FOURTH_PRIZE_CENTS))
           : entry.kind === 'medal-exchange' ? validMedals(entry.medals) && entry.medals.length > 0
             && [COINS_PER_LANDMARK_MEDAL, PREVIOUS_MEDAL_EXCHANGE_RATE].some(rate => entry.coins === entry.medals.length * rate)
             && entry.medals.every(medal => !medalIds.has(medal.id))

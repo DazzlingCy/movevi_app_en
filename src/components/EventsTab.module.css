@@ -351,7 +351,7 @@
 .withdrawalResult:global(.modal-sheet)::before { content: none; }
 .withdrawalSuccessIcon { display: grid; width: 44px; height: 44px; place-items: center; margin: 0 auto 10px; border-radius: 50%; background: #e2f7eb; color: #17744c; }
 .withdrawalResult h2 { margin: 0; font-size: 21px; font-weight: 750; line-height: 1.25; }
-.withdrawalReceipt { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; margin: 18px 0 0; padding: 10px 14px; border-radius: 10px; background: var(--benefits-paper); }
+.withdrawalReceipt { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; margin: 18px 0; padding: 10px 14px; border-radius: 10px; background: var(--benefits-paper); }
 .withdrawalReceipt dt { color: var(--benefits-muted); font-size: 13px; }
 .withdrawalReceipt dd { margin: 0; overflow-wrap: anywhere; font-size: 24px; font-weight: 750; line-height: 1.2; text-align: end; font-variant-numeric: tabular-nums; }
 .withdrawalResult p { margin: 11px 0 20px; }
@@ -364,6 +364,7 @@
 .exchangeAmounts dt { color: var(--benefits-muted); font-size: 12px; }
 .exchangeAmounts dd { margin: 4px 0 0; overflow-wrap: anywhere; font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .withdrawTiers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.payPalBindingRow + .withdrawTiers { margin-top: 12px; }
 .withdrawTiers button { min-height: 66px; padding-inline: 1px; border: 1px solid var(--benefits-line); border-radius: 9px; background: var(--benefits-paper); }
 .withdrawTiers button[aria-pressed='true'] { border-color: var(--benefits-accent); background: var(--benefits-accent-soft); color: var(--benefits-accent); font-weight: 750; }
 .sheetNote, .notice, .empty { color: var(--benefits-muted); font-size: 13px; line-height: 1.6; }

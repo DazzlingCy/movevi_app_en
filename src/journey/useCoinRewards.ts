@@ -106,15 +106,15 @@ export function useCoinRewards(accountId?: string) {
     },
     async drawMedalLottery() {
       const draw = () => {
-        let outcome: MedalDrawEntry | { message: string } = { message: '抽奖记录保存失败，请重试' };
+        let outcome: MedalDrawEntry | { message: string } = { message: 'Could not save your draw. Try again.' };
         const saved = update(previous => {
           const at = Date.now();
           if (!getMedalLotteryDayStock(previous, at).some(count => count > 0)) {
-            outcome = { message: '今日红包已抽完，明日再来' };
+            outcome = { message: 'All prizes were drawn today. Try again tomorrow.' };
             return previous;
           }
           if (coinBalance(previous) < MEDAL_LOTTERY_DRAW_COST) {
-            outcome = { message: '金币不足，可先兑换景点勋章' };
+            outcome = { message: 'Not enough coins. Trade landmark medals to earn more.' };
             return previous;
           }
           const id = 'medal-draw-' + crypto.getRandomValues(new Uint32Array(4)).join('-');
@@ -123,7 +123,7 @@ export function useCoinRewards(accountId?: string) {
           outcome = entry;
           return [...previous, entry];
         });
-        return !saved && 'prizeIndex' in outcome ? { message: '抽奖记录保存失败，请重试' } : outcome;
+        return !saved && 'prizeIndex' in outcome ? { message: 'Could not save your draw. Try again.' } : outcome;
       };
       return withLedgerLock(draw);
     },

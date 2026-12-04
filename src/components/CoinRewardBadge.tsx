@@ -51,12 +51,12 @@ export default function CoinRewardBadge({ coins, fraction, className = '', varia
     <div ref={ref} className={`${styles.badge} ${receipt ? styles.receipt : className} ${live ? styles.draggable : ''}`}
       data-variant={variant} data-dragging={dragging}
       style={live && position ? { left: position.x, top: position.y, right: 'auto' } : undefined}
-      tabIndex={live ? 0 : undefined} aria-label={live ? '运动金币浮窗，可拖动贴边，方向键调整位置' : undefined}
+      tabIndex={live ? 0 : undefined} aria-label={live ? 'Workout coin tracker. Drag it or use the arrow keys to move it.' : undefined}
       {...(live ? dragHandlers : {})}>
       <div className={styles.ring} style={{ '--coin-reward-fill': `${fraction * 100}%` } as CSSProperties}
-        role={receipt ? undefined : 'progressbar'} aria-label={receipt ? undefined : '运动金币进度'}
+        role={receipt ? undefined : 'progressbar'} aria-label={receipt ? undefined : 'Workout coin progress'}
         aria-valuenow={receipt ? undefined : percent}
-        aria-valuetext={receipt ? undefined : live ? `本公里 ${percent}%，按里程换算 ${coins} 金币，以结算为准` : `${percent}%，预计 ${coins} 金币`}>
+        aria-valuetext={receipt ? undefined : live ? `${percent}% of this kilometer. Estimated reward: ${coins} coins.` : `${percent}%. Estimated reward: ${coins} coins.`}>
         <span className={styles.packet} aria-hidden="true">
           <span className={styles.seal}>✦</span>
           {live ? <LiveCoinDigits coins={coins} from={increment?.from} />
@@ -65,7 +65,7 @@ export default function CoinRewardBadge({ coins, fraction, className = '', varia
       </div>
       {!live && (
         <span className={styles.caption} role={receipt ? 'status' : undefined}>
-          {receipt ? <><span className={styles.srOnly}>获得 {coins} 金币，</span>金币已入账</> : '预计金币'}
+          {receipt ? <><span className={styles.srOnly}>{coins} coins earned.</span>Coins added</> : 'Est. coins'}
         </span>
       )}
       {burst > 0 && (

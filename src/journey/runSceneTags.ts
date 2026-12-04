@@ -142,6 +142,12 @@ const SCENE_IDS: Partial<Record<RunSceneTagKey, RunScene['id']>> = {
   'lifestyle:午间休息': 'midday',
 };
 
+const DEFAULT_SCENE_TAGS: Partial<Record<RunSceneTagKey, RunScene['id']>> = {
+  'environment:海滩': 'beach',
+  'environment:森林': 'forest',
+  'lifestyle:午间休息': 'midday',
+};
+
 // 仅为现有场景路线补充可从地点、地标和路线简介确认的标签。
 const ROUTE_IDS: Partial<Record<RunSceneTagKey, readonly string[]>> = {
   'environment:海岸线': ['beach-miami', 'beach-bali'],
@@ -203,7 +209,7 @@ function getTagMode(key: RunSceneTagKey, label: string, durationMinutes?: number
     scene.id === sceneId || routeIds?.includes(route.id) || route.durationMinutes === durationMinutes,
   );
   if (!first) return { id: `tag:${key}`, label };
-  if (label === first.scene.label && 1 + rest.length === first.scene.entries.length) return first.scene;
+  if (DEFAULT_SCENE_TAGS[key] === first.scene.id && 1 + rest.length === first.scene.entries.length) return first.scene;
 
   return {
     id: `tag:${key}`,
@@ -219,15 +225,15 @@ export const RUN_SCENE_TAG_GROUPS = TAG_GROUPS.map(group => ({
   tags: group.tags.map(sourceLabel => {
     const key = `${group.id}:${sourceLabel}` as RunSceneTagKey;
     const duration = group.id === 'time' ? sourceLabel.match(/^(\d+) 分钟$/) : null;
-    const label = SHORT_LABELS[key] ?? sourceLabel;
+    const label = RUN_SCENES.find(scene => scene.id === DEFAULT_SCENE_TAGS[key])?.label ?? SHORT_LABELS[key] ?? sourceLabel;
     return { key, label, mode: getTagMode(key, label, duration ? Number(duration[1]) : undefined) };
   }),
 }));
 
 export const RUN_SCENE_SIDEBAR_TAGS = ([
-  { key: 'lifestyle:周末居家', label: '周末居家' },
-  { key: 'purpose:改善久坐状态', label: '改善久坐' },
-  { key: 'training:坡度训练', label: '坡度训练' },
+  { key: 'lifestyle:周末居家', label: 'At Home' },
+  { key: 'purpose:改善久坐状态', label: 'Desk Break' },
+  { key: 'training:坡度训练', label: 'Hill Training' },
 ] satisfies { key: RunSceneTagKey; label: string }[]).map(tag => ({
   ...tag,
   mode: getTagMode(tag.key, tag.label),

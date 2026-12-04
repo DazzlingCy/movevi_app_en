@@ -110,7 +110,7 @@ export default function RunPlaybackMusic({ audioRef, track, runActive }: {
 
   return (
     <button type="button" className={styles.musicStatus} disabled={!runActive}
-      aria-label={playing ? '暂停音乐' : '播放音乐'} aria-describedby={playing ? lineId : undefined}
+      aria-label={playing ? 'Pause music' : 'Play music'} aria-describedby={playing ? lineId : undefined}
       onClick={() => {
         if (playing) {
           wantsMusic.current = false;
@@ -126,7 +126,7 @@ export default function RunPlaybackMusic({ audioRef, track, runActive }: {
           <ScrollingLyric line={cue.line} cueDuration={cueDuration} />
         </Fragment>
         <span id={lineId} className="sr-only">{cue.line}</span>
-      </> : <span>播放音乐</span>}
+      </> : <span>Play music</span>}
     </button>
   );
 }

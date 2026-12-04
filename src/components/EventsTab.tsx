@@ -17,27 +17,27 @@ type EventsTabProps = { rewards: ReturnType<typeof useCoinRewards>; onToast: (me
   | ({ onBackToParent: () => void } & Partial<Record<keyof BenefitsActions, never>>)
 );
 
-const numberFormat = new Intl.NumberFormat('zh-CN');
-const entryDate = new Intl.DateTimeFormat('sv-SE', {
+const numberFormat = new Intl.NumberFormat('en-US');
+const entryDate = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
 });
-const trackNames = { mileage: '累计运动里程', route: '路线完成' };
-const historyTabs = { history: '金币记录', cashHistory: '现金记录' } as const;
+const trackNames = { mileage: 'Distance', route: 'Routes finished' };
+const historyTabs = { history: 'Coin activity', cashHistory: 'Cash activity' } as const;
 const previewHistoryRowCount = 5;
 const coinHistoryExamples = [
-  { title: `${trackNames.mileage}奖励`, delta: STARTER_COIN_REWARDS.mileage.coins },
-  { title: `${trackNames.route}奖励`, delta: STARTER_COIN_REWARDS.route.coins },
-  { title: '景点勋章兑换金币', delta: COINS_PER_LANDMARK_MEDAL },
-  { title: '金币兑换现金', delta: -1_000 },
+  { title: `${trackNames.mileage} reward`, delta: STARTER_COIN_REWARDS.mileage.coins },
+  { title: `${trackNames.route} reward`, delta: STARTER_COIN_REWARDS.route.coins },
+  { title: 'Medal trade', delta: COINS_PER_LANDMARK_MEDAL },
+  { title: 'Coins traded for cash', delta: -1_000 },
 ];
 const cashHistoryExamples = [
-  { title: '金币兑换现金', delta: 80 },
-  { title: 'PayPal 模拟提现', delta: -20 },
-  { title: '金币兑换现金', delta: 100 },
-  { title: 'PayPal 模拟提现', delta: -100 },
+  { title: 'Coins traded for cash', delta: 80 },
+  { title: 'PayPal cash-out record', delta: -20 },
+  { title: 'Coins traded for cash', delta: 100 },
+  { title: 'PayPal cash-out record', delta: -100 },
 ];
 type HistoryTab = keyof typeof historyTabs;
-const exchangeRate = `${numberFormat.format(COINS_PER_DOLLAR)} 金币兑 $1`;
+const exchangeRate = `${numberFormat.format(COINS_PER_DOLLAR)}  coins = $1`;
 type ExchangeDraft = ReturnType<typeof quoteCashExchange> & { id: string };
 const fallingCoins = [
   { x: 5, drift: -16, delay: 40, size: 19, tilt: -24 },
@@ -68,13 +68,13 @@ function RewardMilestones({ tiers, value, track, starterClaimed, replayStarter, 
       {tiers.map((tier, index) => {
         const reached = reachedTier(tier.goal, index);
         const claimable = index === 0 && !reached;
-        const goal = track === 'route' ? `第 ${tier.goal} 条` : `${tier.goal} km`;
+        const goal = track === 'route' ? `Route ${tier.goal}` : `${tier.goal} km`;
         const next = tiers[index + 1];
         const segmentProgress = next ? Math.max(0, Math.min(1, (value - tier.goal) / (next.goal - tier.goal))) : 0;
         const tileContent = (
           <>
             <span className={styles.tierReward}>
-              <span className={styles.tierCoins}>+{tier.coins}<span className={styles.srOnly}> 金币{reached ? '，已入账' : ''}</span></span>
+              <span className={styles.tierCoins}>+{tier.coins}<span className={styles.srOnly}>  coins{reached ? ', credited' : ''}</span></span>
               <span className={styles.tierCoinIcon} aria-hidden="true">{reached ? <Check size={11} strokeWidth={3} /> : <Sparkle size={10} />}</span>
             </span>
             {isMileage && <span className={styles.timelineDot} aria-hidden="true" />}
@@ -84,7 +84,7 @@ function RewardMilestones({ tiers, value, track, starterClaimed, replayStarter, 
         return (
           <li key={tier.goal} data-reached={reached} data-claimable={claimable} aria-current={index === current ? 'step' : undefined}
             style={isMileage && next ? { '--segment-progress': `${segmentProgress * 100}%` } as CSSProperties : undefined}>
-            {claimable ? <button type="button" className={styles.rewardTile} aria-label={`领取${trackNames[track]} ${goal} 奖励，${tier.coins} 金币`} onClick={onClaim}>{tileContent}</button>
+            {claimable ? <button type="button" className={styles.rewardTile} aria-label={`Claim ${tier.coins} coins for ${goal}`} onClick={onClaim}>{tileContent}</button>
               : <span className={styles.rewardTile}>{tileContent}</span>}
           </li>
         );
@@ -103,21 +103,21 @@ function RewardHistory({ ledger, showCash, showExamples }: { ledger: CoinEntry[]
   const rows = [
     ...entries.map(entry => ({
       id: `entry-${entry.id}`,
-      title: entry.kind === 'starter-claim' ? `${trackNames[entry.track]}奖励`
+      title: entry.kind === 'starter-claim' ? `${trackNames[entry.track]} reward`
         : entry.kind === 'exercise' ? entry.routeName
-        : entry.kind === 'medal-exchange' ? '景点勋章兑换金币'
-        : entry.kind === 'team-route-reward' ? entry.mode === 'duo' ? '搭子小队双倍金币' : '搭子小队同路奖励'
+        : entry.kind === 'medal-exchange' ? 'Medal trade'
+        : entry.kind === 'team-route-reward' ? entry.mode === 'duo' ? 'Double coins: Partner run' : 'Shared route reward'
         : entry.kind === 'mileage-team-reward' ? MILEAGE_TEAM_NAME
         : entry.kind === 'city-relay-reward' ? entry.teamId
-          ? entry.reward === 'personal' ? '搭子跑个人完赛' : '搭子跑双人完赛'
-          : entry.reward === 'personal' ? '拼城跑个人完赛' : '拼城跑小队达标'
-        : entry.kind === 'medal-draw' ? showCash ? '幸运大转盘中奖' : COIN_LOTTERY_NAME
-        : entry.kind === 'cash-exchange' ? '金币兑换现金'
-        : entry.kind === 'review-cash-reward' ? (entry.id.startsWith('first-city:') ? '首城奖励' : '30 天签到奖励')
-        : entry.kind === 'cash-withdrawal' ? 'PayPal 模拟提现'
-        : entry.kind === 'withdrawal' ? '模拟提现' : '演示余额',
+          ? entry.reward === 'personal' ? 'Partner run: Individual finish' : 'Partner run: Both runners finished'
+          : entry.reward === 'personal' ? 'City relay: Individual finish' : 'City relay: Team goal reached'
+        : entry.kind === 'medal-draw' ? showCash ? 'Prize wheel win' : COIN_LOTTERY_NAME
+        : entry.kind === 'cash-exchange' ? 'Coins traded for cash'
+        : entry.kind === 'review-cash-reward' ? (entry.id.startsWith('first-city:') ? 'First city reward' : '30-day check-in reward')
+        : entry.kind === 'cash-withdrawal' ? 'PayPal cash-out record'
+        : entry.kind === 'withdrawal' ? 'Cash-out record' : 'Balance credit',
       date: entryDate.format(entry.at),
-      detail: entry.kind === 'exercise' && !showCash ? `里程 +${entry.reward.mileage} · 路线完成 +${entry.reward.route}`
+      detail: entry.kind === 'exercise' && !showCash ? `Distance +${entry.reward.mileage} · Routes +${entry.reward.route}`
         : entry.kind === 'team-route-reward' || entry.kind === 'city-relay-reward' ? entry.routeName
         : entry.kind === 'mileage-team-reward' ? entry.targetName : '',
       delta: change(entry),
@@ -129,11 +129,11 @@ function RewardHistory({ ledger, showCash, showExamples }: { ledger: CoinEntry[]
       detail: '',
     })),
   ];
-  if (!rows.length) return <p className={styles.empty}>{showCash ? '暂无现金记录，兑换或提现后可在这里查看。' : '完成有效运动后，奖励明细会显示在这里。'}</p>;
+  if (!rows.length) return <p className={styles.empty}>{showCash ? 'No cash activity yet.' : 'No coin activity yet.'}</p>;
   return (
     <ul className={styles.history}>
       {rows.map(({ id, title, date, detail, delta }) => {
-        const amount = showCash ? formatCashValue(Math.abs(delta)) : `${numberFormat.format(Math.abs(delta))} 金币`;
+        const amount = showCash ? formatCashValue(Math.abs(delta)) : `${numberFormat.format(Math.abs(delta))} coins`;
         return (
           <li key={id}>
             <div>
@@ -192,11 +192,11 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
   const insufficientBalance = !withdrawn && withdrawalCents !== null && withdrawalCents > rewards.cashCents;
   const demoCreditLoaded = rewards.ledger.some(entry => entry.kind === 'demo-credit' || entry.kind === 'demo-cash-credit');
   const cashLabel = formatCashValue(rewards.cashCents);
-  const withdrawalHint = invalidAmount ? '请输入大于 0、最多两位小数的金额。'
-    : exceedsWithdrawalLimit ? `单次最高提现 ${formatCashValue(MAX_WITHDRAWAL_CENTS)}`
-      : insufficientBalance ? `现金余额不足，可用现金 ${cashLabel}`
-      : !rewards.canSimulateWithdrawal ? 'PayPal 模拟提现暂未开通。'
-        : !rewards.payPalEmail ? `可用现金 ${cashLabel}，请先绑定PayPal。` : `可用现金 ${cashLabel}`;
+  const withdrawalHint = invalidAmount ? 'Enter an amount of at least $0.01 with up to two decimal places.'
+    : exceedsWithdrawalLimit ? `The limit is ${formatCashValue(MAX_WITHDRAWAL_CENTS)} per cash out.`
+      : insufficientBalance ? `Not enough cash. Available: ${cashLabel}`
+      : !rewards.canSimulateWithdrawal ? 'Cash out is unavailable.'
+        : !rewards.payPalEmail ? `Available: ${cashLabel}. Link PayPal to continue.` : `Available: ${cashLabel}`;
 
   const openCashExchange = () => {
     setExchangeError('');
@@ -214,14 +214,14 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
     setExchangeError('');
     try {
       if (await rewards.exchangeCash(exchangeDraft.coins, exchangeDraft.id)) {
-        onToast(`兑换成功，${formatCashValue(exchangeDraft.cents)} 已存入现金余额。`);
+        onToast(`${formatCashValue(exchangeDraft.cents)} added to your cash balance.`);
         setExchangeDraft(null);
         requestAnimationFrame(() => exchangeTrigger.current?.focus({ preventScroll: true }));
       } else {
-        setExchangeError('余额已变化或兑换未完成，请关闭后重试。');
+        setExchangeError('The trade did not go through. Close this window and try again.');
       }
     } catch {
-      setExchangeError('暂时无法兑换，请重试。');
+      setExchangeError('Trade unavailable. Try again.');
     } finally {
       exchanging.current = false;
       setExchangePending(false);
@@ -237,9 +237,9 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
         setClaimedReward({ track, credited: claim.credited });
         return;
       }
-      setClaimError('暂时无法领取，请刷新后重试。');
+      setClaimError('Could not claim your reward. Refresh and try again.');
     } catch {
-      setClaimError('暂时无法领取，请刷新后重试。');
+      setClaimError('Could not claim your reward. Refresh and try again.');
     } finally {
       claiming.current = false;
     }
@@ -273,7 +273,7 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
     try {
       if (payPalDialog === 'bind') {
         if (!/^\S+@\S+\.\S+$/.test(draftPayPalEmail.trim())) {
-          setPayPalError('请输入有效的 PayPal 邮箱。');
+          setPayPalError('Enter a valid PayPal email address.');
           return;
         }
         setPayPalDialog('authorize');
@@ -281,12 +281,12 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
       }
       if (await rewards.setPayPalBinding(payPalDialog === 'authorize' ? draftPayPalEmail.trim() : '')) {
         closePayPalDialog();
-        onToast(payPalDialog === 'authorize' ? 'PayPal 模拟绑定成功' : '解绑成功');
+        onToast(payPalDialog === 'authorize' ? 'PayPal email saved.' : 'PayPal unlinked.');
         return;
       }
-      setPayPalError('绑定状态保存失败，请重试。');
+      setPayPalError('Could not save your PayPal settings. Try again.');
     } catch {
-      setPayPalError('绑定状态保存失败，请重试。');
+      setPayPalError('Could not save your PayPal settings. Try again.');
     } finally {
       setPayPalPending(false);
     }
@@ -302,10 +302,10 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
         setWithdrawn(true);
         setWithdrawalResult(withdrawalCents);
       } else {
-        setNotice('余额已更新或本地记录保存失败，请重试。');
+        setNotice('Could not complete the cash out. Try again.');
       }
     } catch {
-      setNotice('余额已更新或本地记录保存失败，请重试。');
+      setNotice('Could not complete the cash out. Try again.');
     } finally {
       withdrawing.current = false;
       setWithdrawPending(false);
@@ -323,9 +323,9 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
 
   const loadDemoBalance = async () => {
     try {
-      setNotice(await rewards.loadDemoBalance() ? '已载入 $1 演示余额。' : '演示余额已载入或本地记录保存失败。');
+      setNotice(await rewards.loadDemoBalance() ? '$1 credit added to your balance.' : 'Could not add the credit. Check your balance and try again.');
     } catch {
-      setNotice('本地记录保存失败，请重试。');
+      setNotice('Could not save your changes. Try again.');
     }
   };
   const openHistory = (kind: HistoryTab, trigger: HTMLElement) => {
@@ -341,38 +341,38 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
 
   return (
     <>
-      {!onBackToParent && <main lang="zh-CN" className={styles.page} id={earningsOpen || historyTab ? undefined : 'main-content'} aria-label="福利" inert={earningsOpen || !!historyTab || rulesOpen || !!claimedReward || !!exchangeDraft}
+      {!onBackToParent && <main lang="en-US" className={styles.page} id={earningsOpen || historyTab ? undefined : 'main-content'} aria-label="Rewards" inert={earningsOpen || !!historyTab || rulesOpen || !!claimedReward || !!exchangeDraft}
         onScroll={event => setCompact(event.currentTarget.scrollTop >= (walletRef.current?.offsetHeight ?? Infinity))}>
         <div className={styles.stickyAnchor}>
           {compact && <div className={styles.stickyWallet}>
             <div className={styles.stickyBalances}>
-              <button type="button" onClick={event => openHistory('history', event.currentTarget)} aria-label={`金币明细，${numberFormat.format(rewards.balance)} 金币`}>
-                <Coins size={17} aria-hidden="true" /><b>{numberFormat.format(rewards.balance)}</b><span>金币</span>
+              <button type="button" onClick={event => openHistory('history', event.currentTarget)} aria-label={`Coin activity:${numberFormat.format(rewards.balance)} coins`}>
+                <Coins size={17} aria-hidden="true" /><b>{numberFormat.format(rewards.balance)}</b><span>coins</span>
               </button>
-              <button type="button" onClick={event => openHistory('cashHistory', event.currentTarget)} aria-label={`现金明细，${cashLabel}`}>
+              <button type="button" onClick={event => openHistory('cashHistory', event.currentTarget)} aria-label={`Cash activity:${cashLabel}`}>
                 <Wallet size={16} aria-hidden="true" /><b>{cashLabel}</b>
               </button>
             </div>
-            <button type="button" onClick={openEarnings}>去提现 <ChevronRight size={15} aria-hidden="true" /></button>
+            <button type="button" onClick={openEarnings}>Cash out <ChevronRight size={15} aria-hidden="true" /></button>
           </div>}
         </div>
 
-        <section ref={walletRef} className={styles.wallet} aria-label="金币钱包">
+        <section ref={walletRef} className={styles.wallet} aria-label="Wallet">
           <div className={`${styles.walletTop} ${styles.walletSummary}`}>
             <button type="button" onClick={event => openHistory('history', event.currentTarget)}>
-              <span><Coins className={styles.walletCoin} size={15} aria-hidden="true" />金币余额 (金币)<ChevronRight size={14} aria-hidden="true" /></span>
+              <span><Coins className={styles.walletCoin} size={15} aria-hidden="true" />Coin balance<ChevronRight size={14} aria-hidden="true" /></span>
               <strong>{numberFormat.format(rewards.balance)}</strong>
             </button>
             <button type="button" onClick={event => openHistory('cashHistory', event.currentTarget)}>
-              <span><Wallet className={styles.walletCash} size={15} aria-hidden="true" />现金余额 （美元）<ChevronRight size={14} aria-hidden="true" /></span>
+              <span><Wallet className={styles.walletCash} size={15} aria-hidden="true" />Cash balance (USD)<ChevronRight size={14} aria-hidden="true" /></span>
               <strong>{cashLabel}</strong>
             </button>
           </div>
           <div className={styles.walletBottom}>
             <button className={styles.exchangeLink} ref={exchangeTrigger} type="button" aria-haspopup="dialog" onClick={openCashExchange}>
-              <ArrowLeftRight size={15} aria-hidden="true" />去兑换 <ChevronRight size={14} aria-hidden="true" />
+              <ArrowLeftRight size={15} aria-hidden="true" />Trade coins <ChevronRight size={14} aria-hidden="true" />
             </button>
-            <button type="button" onClick={openEarnings}>去提现 <ChevronRight size={15} aria-hidden="true" /></button>
+            <button type="button" onClick={openEarnings}>Cash out <ChevronRight size={15} aria-hidden="true" /></button>
           </div>
         </section>
 
@@ -380,57 +380,57 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
           <section className={styles.tasks} aria-labelledby="coin-tasks-title">
             <header>
               <div className={styles.tasksSummary}>
-                <h2 id="coin-tasks-title" ref={tasksHeading} tabIndex={-1}>运动得福利</h2>
-                <p>今日已获 <strong>{rewards.today.earned}</strong> / {DAILY_COIN_CAP} 金币</p>
-                <progress className={styles.dailyProgress} aria-label="今日金币奖励进度" value={rewards.today.earned} max={DAILY_COIN_CAP} />
+                <h2 id="coin-tasks-title" ref={tasksHeading} tabIndex={-1}>Earn coins</h2>
+                <p><strong>{rewards.today.earned}</strong> of {DAILY_COIN_CAP} coins earned today</p>
+                <progress className={styles.dailyProgress} aria-label="Daily coin progress" value={rewards.today.earned} max={DAILY_COIN_CAP} />
               </div>
-              <button className={styles.run} type="button" onClick={onRun}>去跑步</button>
+              <button className={styles.run} type="button" onClick={onRun}>Go for a run</button>
             </header>
             <div className={styles.task}>
-              <div className={styles.taskHeading}><span data-theme="sand"><Footprints size={18} aria-hidden="true" /></span><h3>累计运动里程</h3><strong>{(rewards.today.meters / 1000).toLocaleString('zh-CN', { maximumFractionDigits: 3 })} <small>km</small></strong></div>
+              <div className={styles.taskHeading}><span data-theme="sand"><Footprints size={18} aria-hidden="true" /></span><h3>Distance</h3><strong>{(rewards.today.meters / 1000).toLocaleString('en-US', { maximumFractionDigits: 3 })} <small>km</small></strong></div>
               <RewardMilestones tiers={MILEAGE_REWARDS} value={rewards.today.meters / 1000} track="mileage" starterClaimed={rewards.starterClaims.has('mileage')} replayStarter={rewards.replayStarterClaims} onClaim={() => void claimStarter('mileage')} />
             </div>
             <div className={styles.task}>
-              <div className={styles.taskHeading}><span data-theme="gold"><Route size={18} aria-hidden="true" /></span><h3>{trackNames.route}</h3><strong>{routeCount}<small> / {ROUTE_REWARDS.length} 条</small></strong></div>
+              <div className={styles.taskHeading}><span data-theme="gold"><Route size={18} aria-hidden="true" /></span><h3>{trackNames.route}</h3><strong>{routeCount}<small>  / {ROUTE_REWARDS.length} routes</small></strong></div>
               <RewardMilestones tiers={ROUTE_REWARDS} value={routeCount} track="route" starterClaimed={rewards.starterClaims.has('route')} replayStarter={rewards.replayStarterClaims} onClaim={() => void claimStarter('route')} />
             </div>
             {claimError && <p className={styles.claimError} role="alert">{claimError}</p>}
           </section>
 
           <section className={styles.more} aria-labelledby="more-benefits-title">
-            <h2 id="more-benefits-title">更多福利</h2>
+            <h2 id="more-benefits-title">More rewards</h2>
             <ul className={styles.benefitList}>
               <li>
                 <button type="button" className={styles.benefitLink} onClick={onSelectMedalExchange}>
                   <span className={styles.benefitIcon} data-theme="gold"><Gift size={17} aria-hidden="true" /></span>
-                  <span className={styles.benefitCopy}><strong>{MEDAL_EXCHANGE_NAME}</strong><small>跑路线获景点勋章，勋章可兑换金币</small></span>
+                  <span className={styles.benefitCopy}><strong>{MEDAL_EXCHANGE_NAME}</strong><small>Earn landmark medals on routes and trade them for coins.</small></span>
                   <ChevronRight className={styles.benefitChevron} size={16} aria-hidden="true" />
                 </button>
               </li>
             </ul>
           </section>
-          <p className={styles.footer}><button type="button" onClick={() => setRulesOpen(true)}>活动规则 <ChevronRight size={13} aria-hidden="true" /></button></p>
+          <p className={styles.footer}><button type="button" onClick={() => setRulesOpen(true)}>Reward rules <ChevronRight size={13} aria-hidden="true" /></button></p>
         </div>
       </main>}
 
       {showEarnings && (
-        <main lang="zh-CN" className={`${styles.page} ${styles.earningsPage}`} id={historyTab ? undefined : 'main-content'} aria-labelledby="earnings-title"
+        <main lang="en-US" className={`${styles.page} ${styles.earningsPage}`} id={historyTab ? undefined : 'main-content'} aria-labelledby="earnings-title"
           inert={!!historyTab || rulesOpen || !!payPalDialog || withdrawPending || withdrawalResult !== null}>
           <header className={styles.earningsHeader}>
-            <nav className={styles.earningsNav} aria-label="收益页导航">
-              <button type="button" autoFocus ref={earningsBack} disabled={withdrawPending} onClick={onBackToParent ?? closeEarnings} aria-label={walletOnly ? '返回个人页' : onBackToParent ? `返回${MEDAL_EXCHANGE_NAME}` : '返回福利'}><ChevronLeft size={24} aria-hidden="true" /></button>
-              <h1 id="earnings-title">我的钱包</h1>
+            <nav className={styles.earningsNav} aria-label="Wallet navigation">
+              <button type="button" autoFocus ref={earningsBack} disabled={withdrawPending} onClick={onBackToParent ?? closeEarnings} aria-label={walletOnly ? 'Back to Profile' : onBackToParent ? `Back to ${MEDAL_EXCHANGE_NAME}` : 'Back to Rewards'}><ChevronLeft size={24} aria-hidden="true" /></button>
+              <h1 id="earnings-title">My Wallet</h1>
             </nav>
             <div className={`${styles.walletTop} ${styles.earningsBalance}`}>
-              <button type="button" onClick={event => openHistory('history', event.currentTarget)}><span>金币余额 (金币)<ChevronRight size={14} aria-hidden="true" /></span><strong>{numberFormat.format(rewards.balance)}</strong></button>
-              <button type="button" onClick={event => openHistory('cashHistory', event.currentTarget)}><span>现金余额 （美元）<ChevronRight size={14} aria-hidden="true" /></span><strong>{cashLabel}</strong></button>
+              <button type="button" onClick={event => openHistory('history', event.currentTarget)}><span>Coin balance<ChevronRight size={14} aria-hidden="true" /></span><strong>{numberFormat.format(rewards.balance)}</strong></button>
+              <button type="button" onClick={event => openHistory('cashHistory', event.currentTarget)}><span>Cash balance (USD)<ChevronRight size={14} aria-hidden="true" /></span><strong>{cashLabel}</strong></button>
             </div>
           </header>
 
           <section className={styles.withdrawCard} aria-labelledby="withdraw-title">
-            <h2 id="withdraw-title">PayPal 模拟提现</h2>
+            <h2 id="withdraw-title">Cash out</h2>
             <button className={styles.payPalBindingRow} type="button" ref={payPalTrigger} aria-haspopup="dialog"
-              aria-label={rewards.payPalEmail ? 'PayPal，已绑定，解绑' : 'PayPal，未绑定，绑定PayPal'}
+              aria-label={rewards.payPalEmail ? 'Unlink PayPal' : 'Link PayPal'}
               disabled={!rewards.canSimulateWithdrawal || withdrawPending}
               onClick={() => {
                 setPayPalError('');
@@ -442,12 +442,11 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
               </span>
               <span className={styles.payPalName}>PayPal</span>
               <span className={styles.payPalAction}>
-                {rewards.payPalEmail ? '解绑' : '绑定'}
+                {rewards.payPalEmail ? 'Unlink' : 'Link'}
                 <ChevronRight size={18} aria-hidden="true" />
               </span>
             </button>
-            <p className={styles.sheetNote}>{rewards.payPalEmail || '先绑定 PayPal 再发起提现。'} 本地模拟，不会真实转账。</p>
-            <div className={styles.withdrawTiers} role="group" aria-label="提现档位">
+            <div className={styles.withdrawTiers} role="group" aria-label="Cash-out presets">
               {WITHDRAWAL_TIERS.map(value => (
                 <button key={value} type="button" aria-pressed={tier === value} disabled={withdrawn || withdrawPending}
                   aria-describedby={tier === value && insufficientBalance ? 'custom-withdrawal-hint' : undefined} onClick={() => {
@@ -459,8 +458,8 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
               ))}
             </div>
             <div className={styles.customWithdrawal} data-selected={tier === 'custom'}>
-              <label htmlFor="custom-withdrawal-amount">自定义金额（美元）</label>
-              <input id="custom-withdrawal-amount" type="text" inputMode="decimal" autoComplete="off" placeholder="最低 $0.01"
+              <label htmlFor="custom-withdrawal-amount">Custom amount (USD)</label>
+              <input id="custom-withdrawal-amount" type="text" inputMode="decimal" autoComplete="off" placeholder="$0.01 minimum"
                 value={customAmount} onChange={event => {
                   setTier('custom');
                   setCustomAmount(event.target.value);
@@ -470,9 +469,9 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
               <small id="custom-withdrawal-hint" data-error={invalidAmount || exceedsWithdrawalLimit || insufficientBalance} role="status">{withdrawalHint}</small>
             </div>
             <button className={`${styles.confirm} ${styles.confirmPayPal}`} type="button" disabled={!canWithdraw} onClick={submitWithdrawal}>
-              {withdrawPending ? '提交中…' : '模拟提现'}
+              {withdrawPending ? 'Submitting...' : 'Cash out'}
             </button>
-            {rewards.demo && !demoCreditLoaded && <button className={styles.demo} type="button" onClick={loadDemoBalance}>载入 $1 演示余额</button>}
+            {rewards.demo && !demoCreditLoaded && <button className={styles.demo} type="button" onClick={loadDemoBalance}>Add $1 credit</button>}
             <p className={styles.notice} role="status">{notice}</p>
           </section>
         </main>
@@ -481,17 +480,17 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
       {payPalDialog && (
         <Modal labelId={headingId} onClose={payPalPending ? undefined : closePayPalDialog}
           className={`${styles.sheet} ${styles.withdrawalResult}`} backdropClassName={`${styles.backdrop} ${styles.withdrawalBackdrop}`}>
-          <h2 id={headingId}>{payPalDialog === 'bind' ? '绑定 PayPal' : payPalDialog === 'authorize' ? '模拟 PayPal 授权' : '解除 PayPal 绑定'}</h2>
-          {payPalDialog === 'bind' ? <label className={styles.payPalField}>PayPal 邮箱
+          <h2 id={headingId}>{payPalDialog === 'bind' ? 'Link PayPal' : payPalDialog === 'authorize' ? 'Confirm PayPal email' : 'Unlink PayPal'}</h2>
+          {payPalDialog === 'bind' ? <label className={styles.payPalField}>PayPal email
             <input autoFocus type="email" autoComplete="off" value={draftPayPalEmail} onChange={event => setDraftPayPalEmail(event.target.value)} placeholder="runner@example.com" />
           </label> : <p className={styles.sheetNote}>{payPalDialog === 'authorize'
-            ? `模拟授权 MOVEVI 提现至 ${draftPayPalEmail.trim()}，不会连接 PayPal 或转账。`
-            : '解绑后，需重新绑定 PayPal 才能发起模拟提现。'}</p>}
+            ? draftPayPalEmail.trim()
+            : 'You can link PayPal again anytime.'}</p>}
           {payPalError && <p className={styles.payPalError} role="alert">{payPalError}</p>}
           <div className={styles.payPalDialogActions}>
-            <button className={styles.payPalCancel} type="button" disabled={payPalPending} onClick={closePayPalDialog}>取消</button>
+            <button className={styles.payPalCancel} type="button" disabled={payPalPending} onClick={closePayPalDialog}>Cancel</button>
             <button className={styles.confirm} type="button" disabled={payPalPending} onClick={submitPayPalBinding}>
-              {payPalPending ? '处理中…' : payPalDialog === 'bind' ? '继续' : payPalDialog === 'authorize' ? '确认授权' : '确认解绑'}
+              {payPalPending ? 'Working...' : payPalDialog === 'bind' ? 'Continue' : payPalDialog === 'authorize' ? 'Link PayPal' : 'Unlink PayPal'}
             </button>
           </div>
         </Modal>
@@ -500,30 +499,29 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
       {withdrawalResult !== null && (
         <Modal labelId={headingId} className={`${styles.sheet} ${styles.withdrawalResult}`} backdropClassName={`${styles.backdrop} ${styles.withdrawalBackdrop}`}>
           <span className={styles.withdrawalSuccessIcon} aria-hidden="true"><Check size={23} strokeWidth={2.5} /></span>
-          <h2 id={headingId}>模拟提现成功</h2>
+          <h2 id={headingId}>Submitted successfully</h2>
           <dl className={styles.withdrawalReceipt}>
-            <dt>提现金额</dt><dd>{formatCashValue(withdrawalResult)}</dd>
+            <dt>Amount</dt><dd>{formatCashValue(withdrawalResult)}</dd>
           </dl>
-          <p className={styles.sheetNote}>本次为演示，没有发生转账。</p>
-          <button className={styles.confirm} type="button" onClick={dismissWithdrawalResult}>知道了</button>
+          <button className={styles.confirm} type="button" onClick={dismissWithdrawalResult}>Got it</button>
         </Modal>
       )}
 
       {historyTab && (
-        <main lang="zh-CN" className={`${styles.page} ${styles.earningsPage}`} id="main-content" aria-labelledby="history-title" inert={rulesOpen}>
+        <main lang="en-US" className={`${styles.page} ${styles.earningsPage}`} id="main-content" aria-labelledby="history-title" inert={rulesOpen}>
           <header className={`${styles.earningsHeader} ${styles.historyHeader}`}>
-            <nav className={styles.earningsNav} aria-label="收益记录导航">
-              <button type="button" autoFocus onClick={closeHistory} aria-label="返回"><ChevronLeft size={24} aria-hidden="true" /></button>
-              <h1 id="history-title">收益记录</h1>
+            <nav className={styles.earningsNav} aria-label="Activity navigation">
+              <button type="button" autoFocus onClick={closeHistory} aria-label="Back"><ChevronLeft size={24} aria-hidden="true" /></button>
+              <h1 id="history-title">Wallet Activity</h1>
             </nav>
             <dl className={styles.historyBalance}>
-              <div><dt>金币余额 (金币)</dt><dd>{numberFormat.format(rewards.balance)}</dd></div>
-              <div><dt>现金余额 （美元）</dt><dd>{cashLabel}</dd></div>
+              <div><dt>Coin balance</dt><dd>{numberFormat.format(rewards.balance)}</dd></div>
+              <div><dt>Cash balance (USD)</dt><dd>{cashLabel}</dd></div>
             </dl>
-            <p className={styles.historyRate}>{exchangeRate}，确认兑换后计入现金余额。</p>
+            <p className={styles.historyRate}>{exchangeRate}. Cash is added to your balance after you confirm.</p>
           </header>
           <section className={styles.historyCard} aria-label={historyTabs[historyTab]}>
-            <div className={styles.historyTabs} role="group" aria-label="记录类型">
+            <div className={styles.historyTabs} role="group" aria-label="Activity type">
               {(['history', 'cashHistory'] as const).map(tab => (
                 <button key={tab} type="button" aria-pressed={historyTab === tab} onClick={() => setHistoryTab(tab)}>{historyTabs[tab]}</button>
               ))}
@@ -536,21 +534,21 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
       {exchangeDraft && (
         <Modal labelId={headingId} onClose={closeCashExchange} className={styles.sheet} backdropClassName={styles.backdrop}>
           <header className={styles.sheetHeader}>
-            <h2 id={headingId}>金币兑现金</h2>
-            <button type="button" onClick={closeCashExchange} disabled={exchangePending} aria-label="取消兑换"><X size={21} aria-hidden="true" /></button>
+            <h2 id={headingId}>Trade coins for cash</h2>
+            <button type="button" onClick={closeCashExchange} disabled={exchangePending} aria-label="Cancel trade"><X size={21} aria-hidden="true" /></button>
           </header>
           <p className={styles.sheetNote}>{exchangeRate}</p>
           <dl className={styles.exchangeAmounts}>
-            <div><dt>扣除金币</dt><dd>{numberFormat.format(exchangeDraft.coins)}</dd></div>
-            <div><dt>获得现金</dt><dd>{formatCashValue(exchangeDraft.cents)}</dd></div>
+            <div><dt>Coins spent</dt><dd>{numberFormat.format(exchangeDraft.coins)}</dd></div>
+            <div><dt>Cash received</dt><dd>{formatCashValue(exchangeDraft.cents)}</dd></div>
           </dl>
           <p className={styles.sheetNote}>{exchangeDraft.coins === 0
-            ? `至少需要 ${COINS_PER_CENT} 金币才能兑换 $0.01。`
-            : exchangeDraft.coins > rewards.balance ? '金币余额已变化，请关闭后重新发起兑换。'
-              : '确认后，现金将存入钱包，不足一分钱的金币继续保留。'}</p>
+            ? `You need at least ${COINS_PER_CENT} coins to trade for $0.01.`
+            : exchangeDraft.coins > rewards.balance ? 'Your coin balance changed. Close this window and try again.'
+              : 'Cash goes to your wallet. Coins worth less than a cent stay in your coin balance.'}</p>
           <button className={styles.confirm} type="button" onClick={submitCashExchange}
             disabled={!exchangeDraft.coins || exchangeDraft.coins > rewards.balance || exchangePending}>
-            {exchangePending ? '兑换中…' : '确认兑换'}
+            {exchangePending ? 'Trading...' : 'Confirm trade'}
           </button>
           {exchangeError && <p className={styles.notice} role="alert">{exchangeError}</p>}
         </Modal>
@@ -558,8 +556,8 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
 
       {claimedReward && (
         <Modal labelId={headingId} onClose={closeClaim} className={styles.claimDialog} backdropClassName={styles.claimBackdrop}>
-          <h2 id={headingId}>{claimedReward.credited ? '已获得' : '今日已获得'} <strong>{STARTER_COIN_REWARDS[claimedReward.track].coins}</strong> 金币</h2>
-          <p>{trackNames[claimedReward.track]}奖励已入账</p>
+          <h2 id={headingId}>{claimedReward.credited ? 'You earned' : 'Earned today'} <strong>{STARTER_COIN_REWARDS[claimedReward.track].coins}</strong> coins</h2>
+          <p>{trackNames[claimedReward.track]} reward was added to your balance.</p>
           <div className={styles.claimArt} aria-hidden="true">
             <img src={`${import.meta.env.BASE_URL}images/welfare/coin-purse-vermilion.webp`} alt="" width="544" height="363" />
             {fallingCoins.map(({ x, drift, delay, size, tilt }) => (
@@ -569,35 +567,35 @@ export default function EventsTab({ rewards, onRun, onToast, onSelectMedalExchan
               } as CSSProperties}>✦</span>
             ))}
           </div>
-          <button className={styles.claimDone} type="button" onClick={closeClaim}>{claimedReward.credited ? '收下金币' : '知道了'}</button>
-          <button className={styles.claimClose} type="button" onClick={closeClaim} aria-label="关闭领取结果"><X size={20} aria-hidden="true" /></button>
+          <button className={styles.claimDone} type="button" onClick={closeClaim}>{claimedReward.credited ? 'Done' : 'Got it'}</button>
+          <button className={styles.claimClose} type="button" onClick={closeClaim} aria-label="Close reward confirmation"><X size={20} aria-hidden="true" /></button>
         </Modal>
       )}
 
       {rulesOpen && (
         <Modal labelId={headingId} onClose={() => setRulesOpen(false)} className={`${styles.sheet} ${styles.rulesSheet}`} backdropClassName={styles.backdrop}>
-          <header className={styles.sheetHeader}><h2 id={headingId}>活动规则</h2><button type="button" onClick={() => setRulesOpen(false)} aria-label="关闭活动规则"><X size={21} aria-hidden="true" /></button></header>
+          <header className={styles.sheetHeader}><h2 id={headingId}>Reward rules</h2><button type="button" onClick={() => setRulesOpen(false)} aria-label="Close reward rules"><X size={21} aria-hidden="true" /></button></header>
           <ol className={styles.rules}>
             <li>
-              <h3>里程奖励</h3>
-              <p>仅统计观看路线视频期间产生的运动里程。</p>
-              <p>当日累计达到 {MILEAGE_REWARDS.map(({ goal, coins }) => `${goal} 公里奖励 ${coins} 金币`).join('、')}。</p>
+              <h3>Distance rewards</h3>
+              <p>Only distance logged during a route video counts.</p>
+              <p>Daily distance milestones:  {MILEAGE_REWARDS.map(({ goal, coins }) => `${goal} km: ${coins} coins`).join(', ')}.</p>
             </li>
             <li>
-              <h3>{trackNames.route}奖励</h3>
-              <p>完整播放一条路线的视频至结束即为完成，提前退出不计。同一路线当天只计一次，次日可重新计入。</p>
-              <p>当天完成不同路线，{ROUTE_REWARDS.map(({ goal, coins }) => `第 ${goal} 条奖励 ${coins} 金币`).join('、')}。</p>
+              <h3>{trackNames.route} reward</h3>
+              <p>A route counts when its video ends. Leaving early does not count. Each route counts once per day.</p>
+              <p>Daily route milestones: {ROUTE_REWARDS.map(({ goal, coins }) => `Route ${goal}: ${coins} coins`).join(', ')}.</p>
             </li>
             <li>
-              <h3>奖励领取</h3>
-              <p>里程奖励和路线完成奖励可叠加，达标后领取时自动入账，每档每天只发放一次。运动任务每天最多获得 <strong>{DAILY_COIN_CAP} 金币</strong>。</p>
-              <p>每日任务于北京时间 0 点重置，已入账金币继续保留。</p>
+              <h3>Claiming rewards</h3>
+              <p>You can earn distance and route rewards. Claim each milestone once per day, up to  <strong>{DAILY_COIN_CAP} coins</strong>.</p>
+              <p>Goals reset at midnight China Standard Time (UTC+8). You keep the coins in your balance.</p>
             </li>
             <li>
-              <h3>兑换与提现</h3>
-              <p>{exchangeRate}，手动确认后计入现金余额。每次最低兑换 $0.01，不足一分钱的金币继续保留。</p>
-              <p>绑定PayPal后，可选择 {WITHDRAWAL_TIERS.map(amount => `$${amount}`).join('、')} 或自定义金额申请提现。单次最高提现 <strong>{formatCashValue(MAX_WITHDRAWAL_CENTS)}</strong>，且不得超过可提现余额。</p>
-              <p>提交申请后 1–3 个工作日内到账。</p>
+              <h3>Trades and cash outs</h3>
+              <p>{exchangeRate}. Trades start at $0.01. Coins worth less than a cent stay in your balance.</p>
+              <p>After linking PayPal, choose  {WITHDRAWAL_TIERS.map(amount => `$${amount}`).join(', ')}  or enter a custom amount. Each cash out is limited to  <strong>{formatCashValue(MAX_WITHDRAWAL_CENTS)}</strong> and cannot exceed your cash balance.</p>
+              <p>Find your cash-out records under Cash activity.</p>
             </li>
           </ol>
         </Modal>

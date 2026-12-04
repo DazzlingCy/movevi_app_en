@@ -3,7 +3,7 @@ import { Fragment, lazy, Suspense, useCallback, useEffect, useReducer, useRef, u
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowRight, BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, ClipboardList,
-  Clock3, Compass, Flame, Footprints, GalleryHorizontalEnd, Globe2, Headphones, LockKeyhole, Mail, Map, MapPin,
+  Clock3, Compass, Flame, Footprints, GalleryHorizontalEnd, Globe2, Headphones, LockKeyhole, Map, MapPin,
   LogOut, Medal, MessageSquare, MonitorSmartphone, Navigation, Pause, Play, RotateCcw, Route,
   Settings, SlidersHorizontal, Sparkles, SquarePen, Target, Trophy, UserRound, UsersRound, Wallet, Wifi, WifiOff, X
 } from 'lucide-react';
@@ -189,7 +189,7 @@ const toLegacyRouteItem = (route: JourneyRoute, state: JourneyState, fromRecomme
 const toSceneRouteItem = (route: JourneyRoute, scene: SceneContent, state: JourneyState): CityRouteListItem => ({
   ...toLegacyRouteItem(route, state, true),
   coverImage: runSceneImage(scene),
-  ...(scene.preview ? { rating: '暂无', runnerCount: 0 } : {}),
+  ...(scene.preview ? { rating: '—', runnerCount: 0 } : {}),
 });
 
 function TreadmillIcon({ connected = true }: { connected?: boolean }) {
@@ -280,19 +280,10 @@ type ActivityRouteTarget = {
 };
 
 function HomeRunModeButton({ modeName, onClick }: { modeName?: string; onClick: () => void }) {
-  const label = modeName ?? '随时运动';
-  const characters = Array.from(label.replace(/\s/g, ''));
-  const scrolls = characters.length > 4;
   return (
-    <button className="home-run-mode-entry" type="button" data-mode-selected={modeName ? true : undefined} aria-label={modeName ? `随时运动：${modeName}，切换模式` : '随时运动'} aria-haspopup="dialog" title={modeName ? `切换运动模式（${modeName}）` : '随时运动'} onClick={onClick}>
+    <button className="home-run-mode-entry" type="button" aria-label={modeName ? `Run modes: ${modeName}` : 'Run Modes'} aria-haspopup="dialog" title="Run Modes" onClick={onClick}>
       <SlidersHorizontal aria-hidden="true" />
-      <span className="home-run-mode-label" data-scroll={scrolls || undefined} aria-hidden="true">
-        {scrolls ? (
-          <span className="home-run-mode-label__track">
-            {characters.map((character, index) => <span key={index}>{character}</span>)}
-          </span>
-        ) : label}
-      </span>
+      <span className="home-run-mode-label" aria-hidden="true">Run Modes</span>
     </button>
   );
 }
@@ -305,7 +296,7 @@ function HomeCityListButton({ hasNewCity, label = CITY_CARD_MODE_LABEL, controls
   onClick: () => void;
 }) {
   return (
-    <button className="home-city-list-entry" type="button" lang="zh-CN" aria-label={label} aria-description={hasNewCity ? '有新开放的城市' : undefined} aria-controls={controls} onPointerDown={onPointerDown} onClick={onClick}>
+    <button className="home-city-list-entry" type="button" lang="en-US" aria-label={label} aria-description={hasNewCity ? 'New cities are available' : undefined} aria-controls={controls} onPointerDown={onPointerDown} onClick={onClick}>
       <GalleryHorizontalEnd aria-hidden="true" /><span>{CITY_CARD_MODE_LABEL}</span>
       {hasNewCity && <span className="city-new-badge home-city-list-entry__new" aria-hidden="true">NEW</span>}
     </button>
@@ -314,16 +305,16 @@ function HomeCityListButton({ hasNewCity, label = CITY_CARD_MODE_LABEL, controls
 
 function HomeQuickActions({ deviceConnected, onDevice, onLegacyFeature }: Pick<HomePageProps, 'deviceConnected' | 'onDevice' | 'onLegacyFeature'>) {
   return (
-    <nav className="home-quick-actions" aria-label="首页快捷入口">
-      <button className="home-reward-chip" type="button" onClick={() => onLegacyFeature('firstCityRewards')} aria-label="打开新手任务">
-        <Flame /><span>奖励</span>
+    <nav className="home-quick-actions" aria-label="Home shortcuts">
+      <button className="home-reward-chip" type="button" onClick={() => onLegacyFeature('firstCityRewards')} aria-label="Open starter rewards">
+        <Flame /><span>Rewards</span>
       </button>
       <button
         className={`home-quick-action home-quick-action--device ${deviceConnected ? 'is-online' : 'is-offline'}`}
         type="button"
         onClick={onDevice}
-        aria-label="我的设备"
-        title="我的设备"
+        aria-label="My Devices"
+        title="My Devices"
       >
         <TreadmillIcon connected={deviceConnected} />
       </button>
@@ -836,15 +827,15 @@ function HomePage({ state, city, deviceConnected, onRoutes, onBrowseCity, onSele
           <h1>Where to today?</h1>
           <div className="home-destination-actions">
             <HomeRunModeButton onClick={onRunScenes} />
-            <button className="home-city-list-entry" type="button" lang="zh-CN" aria-controls="home-city-carousel" onPointerDown={handleCtaPointerDown} onClick={()=>{scheduleNearestCitySelection();carouselRef.current?.focus({preventScroll:true});}}>
+            <button className="home-city-list-entry" type="button" lang="en-US" aria-controls="home-city-carousel" onPointerDown={handleCtaPointerDown} onClick={()=>{scheduleNearestCitySelection();carouselRef.current?.focus({preventScroll:true});}}>
               <GalleryHorizontalEnd aria-hidden="true"/><span>{CITY_CARD_MODE_LABEL}</span>
             </button>
           </div>
         </div>
         <nav className="home-quick-actions" aria-label="Home shortcuts">
-          <button className="home-reward-chip" type="button" onClick={() => onLegacyFeature('firstCityRewards')} aria-label="打开首城奖励">
+          <button className="home-reward-chip" type="button" onClick={() => onLegacyFeature('firstCityRewards')} aria-label="Open starter rewards">
             <Flame />
-            <span lang="zh-CN">奖励</span>
+            <span lang="en-US">Rewards</span>
           </button>
           <button
             className={`home-quick-action home-quick-action--device ${deviceConnected ? 'is-online' : 'is-offline'}`}
@@ -1430,19 +1421,16 @@ function ProfilePage({
   ];
   return (
     <main className="page profile-page profile-page--legacy" id="main-content">
-      {!isGuest && <header className="legacy-profile-actions">
-        <div>
-          <button type="button" onClick={() => onFeature('Messages')} aria-label="Messages"><Mail /></button>
-          <button type="button" onClick={() => onFeature('Edit Profile')} aria-label="Edit profile"><SquarePen /></button>
-        </div>
-      </header>}
       <section className={`legacy-profile-card${isGuest ? ' legacy-profile-card--guest' : ''}`}>
         <div className={`legacy-profile-card__identity${isGuest ? ' is-guest' : ''}`}>
           <button type="button" className="legacy-avatar" onClick={() => isGuest ? onSignIn() : onFeature('Edit Profile')} aria-label={isGuest ? 'Sign in' : 'View or edit profile'}>
             {user ? <img src={user.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=200&h=200'} alt={`${user.name}'s profile photo`} /> : <UserRound aria-hidden="true" />}
           </button>
           <div className={isGuest ? 'legacy-guest-copy' : undefined}>
-            <h1>{user?.name ?? 'Guest mode'}</h1>
+            <div className="legacy-profile-card__name">
+              <h1>{user?.name ?? 'Guest mode'}</h1>
+              {user && <button type="button" className="legacy-profile-edit" onClick={() => onFeature('Edit Profile')} aria-label="Edit profile" title="Edit profile"><SquarePen aria-hidden="true" /></button>}
+            </div>
             {user ? <button className="legacy-profile-level" type="button" onClick={onLevel} aria-label={`View world level. Current level ${countryLevel.level} of ${countryLevel.maxLevel}.`}><span>LV.{countryLevel.level}</span><strong>/ {countryLevel.maxLevel}</strong><ChevronRight /></button> : <p>Progress is not saved.</p>}
           </div>
           {isGuest && <button className="legacy-guest-signin" type="button" onClick={onSignIn}>Sign in <ArrowRight /></button>}
@@ -1685,7 +1673,7 @@ function BottomNavigation({ active, onChange }: { active: PrimaryTab; onChange: 
   const items = [
     { id: 'home' as const, label: 'Home', icon: Compass },
     { id: 'world' as const, label: 'World', icon: Globe2 },
-    { id: 'activity' as const, label: '福利', icon: CalendarDays },
+    { id: 'activity' as const, label: 'Rewards', icon: CalendarDays },
     { id: 'profile' as const, label: 'Profile', icon: UserRound }
   ];
   return (
@@ -1696,7 +1684,7 @@ function BottomNavigation({ active, onChange }: { active: PrimaryTab; onChange: 
         const showRewardBadge = item.id === 'activity' && !selected;
         return (
           <button key={item.id} type="button" className={selected ? 'is-active' : ''} aria-current={selected ? 'page' : undefined} onClick={() => onChange(item.id)}>
-            <span><Icon aria-hidden="true" />{showRewardBadge && <b className="bottom-nav__reward-badge" aria-hidden="true">领奖励</b>}</span><small>{item.label}</small>
+            <span><Icon aria-hidden="true" />{showRewardBadge && <b className="bottom-nav__reward-badge" aria-hidden="true">Claim</b>}</span><small>{item.label}</small>
           </button>
         );
       })}
@@ -1771,7 +1759,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
   const recommendations = getDailyRouteRecommendations(recommendationDay);
   const [newCityIds, setNewCityIds] = useState(() => PUBLISHED_CITY_IDS.slice(-1));
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
-  const [runningRoute, setRunningRoute] = useState<{ route: JourneyRoute; countsForJourney: boolean; scene?: SceneContent; categoryLabel?: string; musicTrack?: RunMusicTrack; speed?: RunSpeed; teamRun?: MileageRunSession } | null>(null);
+  const [runningRoute, setRunningRoute] = useState<{ route: JourneyRoute; countsForJourney: boolean; scene?: SceneContent; categoryLabel?: string; hillTraining?: boolean; musicTrack?: RunMusicTrack; speed?: RunSpeed; teamRun?: MileageRunSession } | null>(null);
   const [utilityMode, setUtilityMode] = useState<'device' | 'profile' | null>(null);
   const [deviceConnected, setDeviceConnected] = useState(false);
   const [startupConnectionSucceeded, setStartupConnectionSucceeded] = useState(false);
@@ -1975,7 +1963,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
   };
   const handleRouteSelect = (route: JourneyRoute) => {
     const status = getRouteStatus(state, route.cityId, route.id);
-    if (status === 'discoverable') { dispatch({ type: 'REVEAL_ROUTE', cityId: route.cityId, routeId: route.id }); setNotice(`${route.name}I've found out.`); return; }
+    if (status === 'discoverable') { dispatch({ type: 'REVEAL_ROUTE', cityId: route.cityId, routeId: route.id }); setNotice(`${route.name} is now available.`); return; }
     if (status === 'revealed' || status === 'completed') setSelectedRouteId(route.id);
   };
   const startRun = (route: JourneyRoute, {
@@ -1995,7 +1983,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
     startRunMedia(track);
     if (!deviceConnected) connectPreviewDevice();
     const categoryLabel = modeId ? (selectedScene?.id === modeId ? selectedScene.label : findMileageMode(modeId)?.label) : undefined;
-    setRunningRoute({ route, countsForJourney, scene, categoryLabel, musicTrack: track, speed: runningSpeed, teamRun });
+    setRunningRoute({ route, countsForJourney, scene, categoryLabel, hillTraining: smartSpeed?.profile === 'incline', musicTrack: track, speed: runningSpeed, teamRun });
     setSceneRoute(null);
     setRouteCityId(null);
   };
@@ -2038,13 +2026,13 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
       setRunningRoute(null);
       setSelectedRouteId(null);
       setRouteCityId(recommendationsOpen || scene || fromMileageTeam ? null : route.cityId);
-      setNotice(coinResult.saved ? '运动已结算，金币进度已更新' : '运动已结算，金币记录保存失败');
+      setNotice(coinResult.saved ? 'Workout saved. Coin progress updated.' : 'Workout saved, but your coins could not be saved.');
       return;
     }
     if (!runningRoute.countsForJourney) {
       setRunningRoute(null);
       setSelectedRouteId(null);
-      setNotice('运动已完成，已计入今日运动');
+      setNotice('Workout added to your daily activity.');
       return;
     }
     firstCityRewards.completeRoute(route.cityId, route.id);
@@ -2062,7 +2050,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
       setRouteCityId(null);
       setLegacyFeature('firstCityRewards');
       dispatch({ type:'NAVIGATE', page:'home' });
-      setNotice(willCompleteCurrentCity ? `首座城市已完成，可领取 ${formatRewardCents(FIRST_CITY_REWARDS.firstCity)} 奖励` : '路线已完成，首城进度已更新');
+      setNotice(willCompleteCurrentCity ? `First city complete! Claim ${formatRewardCents(FIRST_CITY_REWARDS.firstCity)}.` : 'Route complete. City progress updated.');
       return;
     }
     if (willCompleteCurrentCity) {
@@ -2072,7 +2060,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
       setActiveTab('home');
       setHomeCityId(state.currentCityId);
       setFocusNextStation(false);
-      setNotice(`${getJourneyCity(state.currentCityId)?.name ?? '当前城市'}旅程已完成 · 请选择下一站`);
+      setNotice(`${getJourneyCity(state.currentCityId)?.name ?? 'This city'} is complete. Pick your next city.`);
       dispatch({ type: 'NAVIGATE', page: 'home' });
       if (nextStationFocusTimerRef.current) window.clearTimeout(nextStationFocusTimerRef.current);
       nextStationFocusTimerRef.current = window.setTimeout(() => {
@@ -2082,7 +2070,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
     } else {
       dispatch({ type: 'NAVIGATE', page: 'home' });
       setRouteCityId(recommendationsOpen || scene || fromMileageTeam ? null : completedCityId);
-      if (!alreadyCompleted && completedAfterRun < 10) setNotice(`路线 ${String(completedAfterRun + 1).padStart(2, '0')} 已解锁`);
+      if (!alreadyCompleted && completedAfterRun < 10) setNotice(`Route ${completedAfterRun + 1} unlocked.`);
     }
   };
   const resetDemo = () => {
@@ -2094,7 +2082,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
     if (!firstCityChoiceId || !getJourneyCity(firstCityChoiceId)) return;
     if (firstCityRewards.state.firstCityId && firstCityRewards.state.firstCityId !== firstCityChoiceId && !firstCityRewards.state.achievedTaskIds.includes('firstCity')) {
       setIsFirstUse(false);
-      setNotice(`请先完成${rewardCity.name}，再选择下一座城市`);
+      setNotice(`Finish ${rewardCity.name} before picking your next city.`);
       return;
     }
     const initialJourney = createPrototypeJourneyState(firstCityChoiceId);
@@ -2103,7 +2091,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
     setHomeCityId(firstCityChoiceId);
     setActiveTab('home');
     setIsFirstUse(false);
-    setNotice(`${getJourneyCity(firstCityChoiceId)?.name ?? '第一站'}，旅程从这里开始`);
+    setNotice(`${getJourneyCity(firstCityChoiceId)?.name ?? 'Your first city'} is your first stop.`);
   };
   const resumeCurrentJourney = () => {
     firstCityRewards.bind(state.currentCityId, getCompletedRouteIds(state, state.currentCityId));
@@ -2111,7 +2099,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
     setActiveTab('home');
     dispatch({ type: 'NAVIGATE', page: 'home' });
     setIsFirstUse(false);
-    setNotice(`继续${currentCity.name}旅程`);
+    setNotice(`Back in ${currentCity.name}.`);
   };
   const selectPrimaryTab = (tab: PrimaryTab) => {
     if (tab === 'activity' && !requireAccount('Open rewards and activities')) return;
@@ -2174,7 +2162,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
     const now = puzzle.now();
     const team = periodParticipation(puzzle.state, weekendPeriod(now).id);
     const available = puzzleRoutes.find(route => route.id === target.puzzleRoute.id && route.routeId === target.puzzleRoute.routeId);
-    if (!team || !available || !canRunPuzzleRoute(team,available,now)) { setNotice('路线状态已更新，请返回活动页重新选择。'); return; }
+    if (!team || !available || !canRunPuzzleRoute(team,available,now)) { setNotice('Route availability changed. Go back and pick a route.'); return; }
     exerciseSessionId.current = crypto.randomUUID();
     puzzleSession.current = {id:crypto.randomUUID(),teamId:team.id,startedAt:now,slot:team.pieces.length,route:available};
     if (!target.scene) dispatch({ type:'REVEAL_ROUTE',cityId:available.id,routeId:available.routeId });
@@ -2223,11 +2211,11 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
         dispatch({type:'COMPLETE_ROUTE',cityId:record.route.id,routeId:record.route.routeId,background:true,result:{distanceKm:stats.distance,durationSeconds:stats.duration,calories:stats.calories}});
       }
       if (!puzzleDemo || !earned) {
-        setNotice(!earned || !team ? '请在活动时间内完整跑完目标路线'
-          : duoGoalComplete(team) ? '双倍金币已解锁'
-          : sharedPuzzleRoute(team) ? '同路挑战已完成，可领取额外金币'
-          : puzzleComplete(team) ? '小队已完成 3 条路线，可以去抽奖了'
-          : '路线已完成，小队进度已更新');
+        setNotice(!earned || !team ? 'Finish the full route before the event ends.'
+          : duoGoalComplete(team) ? 'Double coins unlocked.'
+          : sharedPuzzleRoute(team) ? 'Shared route complete. Claim your bonus coins.'
+          : puzzleComplete(team) ? 'Your team finished all three routes. Your prize draw is ready.'
+          : 'Route complete. Team progress updated.');
       }
     }
     setLegacyFeature('duoRelay');
@@ -2246,7 +2234,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
   const closeDevicePage = () => {
     if (firstCityPreviewTaskRef.current === 'activation') {
       firstCityPreviewTaskRef.current = null;
-      if (deviceConnected) setNotice('激活已完成，可领取奖励');
+      if (deviceConnected) setNotice('Device connected. Claim your reward.');
     }
     setUtilityMode(null);
   };
@@ -2383,6 +2371,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
               trackTeamMileage={!!runningRoute.teamRun}
               initialSpeed={runningRoute.speed}
               categoryLabel={runningRoute.categoryLabel}
+              hillTraining={runningRoute.hillTraining}
               cityId={runningRouteData.cityId} cityName={runningCity?.name ?? runningRoute.scene?.title}
               routeIndex={runningRouteData.order}
               routeOverride={runningRoute.scene
@@ -2437,7 +2426,7 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
                   homeControls={<>
                     <div className="home-destination-actions">
                       <HomeRunModeButton modeName={selectedScene.label} onClick={openRunScenes} />
-                      <HomeCityListButton hasNewCity={newCityIds.length > 0} label="探索世界，切回城市卡片模式" onClick={() => selectRunScene(null)} />
+                      <HomeCityListButton hasNewCity={newCityIds.length > 0} label="Explore World: Back to cities" onClick={() => selectRunScene(null)} />
                     </div>
                     <HomeQuickActions deviceConnected={deviceConnected} onDevice={openDevice} onLegacyFeature={openLegacyFeature} />
                   </>}
@@ -2462,11 +2451,11 @@ export default function JourneyApp({ user, onSignOut, onRequireAuth }: { user: A
       </AnimatePresence>
       <AnimatePresence>
         {cityListOpen && !runningRoute && <motion.div className="overlay-layer" key="city-list" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><CityListSheet state={state} selectedCityId={homeCity.id} onSelect={openCityRoutesFromList} onClose={() => setCityListOpen(false)} isGuest={!user} /></motion.div>}
-        {utilityMode && user && <motion.div className="overlay-layer" key="utility" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>{utilityMode === 'device' ? <MyDevicesView connected={deviceConnected} onBack={closeDevicePage} onAdd={() => { if (deviceConnected) { setNotice('当前设备已连接'); return; } connectPreviewDevice(); setNotice('设备已连接'); }} onScan={() => setNotice('扫码绑定暂未接入，当前为页面预览')} /> : <UtilityPanel mode={utilityMode} user={user} onSignOut={onSignOut} deviceConnected={deviceConnected} manualReducedMotion={manualReducedMotion} onToggleDevice={() => setDeviceConnected(value => !value)} onToggleMotion={() => setManualReducedMotion(value => !value)} onReset={resetDemo} onClose={() => setUtilityMode(null)} />}</motion.div>}
+        {utilityMode && user && <motion.div className="overlay-layer" key="utility" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>{utilityMode === 'device' ? <MyDevicesView connected={deviceConnected} onBack={closeDevicePage} onAdd={() => { if (deviceConnected) { setNotice('Your device is already connected.'); return; } connectPreviewDevice(); setNotice('Device connected.'); }} onScan={() => setNotice('QR pairing is unavailable in this preview.')} /> : <UtilityPanel mode={utilityMode} user={user} onSignOut={onSignOut} deviceConnected={deviceConnected} manualReducedMotion={manualReducedMotion} onToggleDevice={() => setDeviceConnected(value => !value)} onToggleMotion={() => setManualReducedMotion(value => !value)} onReset={resetDemo} onClose={() => setUtilityMode(null)} />}</motion.div>}
         {guestGate && <motion.div className="overlay-layer" key="guest-gate" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><div className="absolute inset-0 flex items-end bg-black/70 p-4 backdrop-blur-sm"><motion.section role="dialog" aria-modal="true" aria-labelledby="guest-gate-title" className="w-full rounded-[28px] border border-white/10 bg-[#111319] px-6 pb-6 pt-5 text-white shadow-2xl" initial={{ y: 40 }} animate={{ y: 0 }} exit={{ y: 40 }}><div className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-300/10 text-cyan-300"><LockKeyhole size={24} /></div><h2 id="guest-gate-title" className="text-2xl font-black">Sign in to continue</h2><p className="mt-3 text-sm font-semibold leading-6 text-slate-400">{guestGate}. Your guest browsing will remain available.</p><button type="button" className="mt-6 flex h-14 w-full items-center justify-center gap-2 rounded-full bg-cyan-300 text-base font-black text-[#061217]" onClick={() => { setGuestGate(null); onRequireAuth(); }}>Sign in or create account <ArrowRight size={19} /></button><button type="button" className="mt-2 h-12 w-full text-sm font-bold text-slate-400" onClick={() => setGuestGate(null)}>Not now</button></motion.section></div></motion.div>}
         {showDeviceConnectedPrompt && <motion.div className="overlay-layer" key="device-connected" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0 : 0.18 }}><DeviceConnectedPrompt onDismiss={() => setDeviceConnectionAcknowledged(true)} onViewDevice={() => { setDeviceConnectionAcknowledged(true); setUtilityMode('device'); }} /></motion.div>}
       </AnimatePresence>
-      {dailyGoalOpen && <DailyGoalEditor goalKm={dailyExercise.goalKm} onClose={() => setDailyGoalOpen(false)} onSave={value => { if (dailyExercise.setGoalKm(value)) { setDailyGoalOpen(false); setNotice(`今日目标已设为 ${value} 公里`); } }} />}
+      {dailyGoalOpen && <DailyGoalEditor goalKm={dailyExercise.goalKm} onClose={() => setDailyGoalOpen(false)} onSave={value => { if (dailyExercise.setGoalKm(value)) { setDailyGoalOpen(false); setNotice(`Daily goal set to ${value} km.`); } }} />}
       {!isFirstUse && utilityMode !== 'device' && !runningRoute && !runningActivityRoute && !activityRoute && !runningWeightRoute && !weightRoute && !legacyFeature && !routeSheetCity && !recommendationsOpen && !scenePickerOpen && !sceneRoute && (state.currentPage === 'home' || state.currentPage === 'map') && <BottomNavigation active={activeTab} onChange={selectPrimaryTab} />}
       <div className={`toast${notice ? ' is-visible' : ''}${notice?.placement ? ` toast--${notice.placement}` : ''}${notice?.placement === 'above-nav' ? ' toast--dark' : ''}`} role="status" aria-live="polite">{notice?.message}</div>
       {coinReceipt && !runningRoute && !runningActivityRoute && <CoinRewardBadge key={coinReceipt.id} {...coinReceipt} fraction={1} variant="receipt" />}

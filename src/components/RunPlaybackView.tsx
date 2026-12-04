@@ -23,6 +23,7 @@ interface RunPlaybackViewProps {
   routeIndex: number;
   cityName?: string;
   categoryLabel?: string;
+  hillTraining?: boolean;
   routeOverride?: CityRouteListItem;
   musicRef: RefObject<HTMLAudioElement | null>;
   musicTrack?: RunMusicTrack;
@@ -106,7 +107,7 @@ function SmartSpeedChart({ speed, routeKm, routeSeconds, elapsed, actual }: {
   if (tip) actualPoints.push(tip);
   const actualPath = smoothSpeedPath(actualPoints);
 
-  return <figure className={styles.speedChart} aria-label="智能变速速度曲线" aria-description="浅绿色为预设速度，珊瑚色为实际速度">
+  return <figure className={styles.speedChart} aria-label="Smart Pace speed chart" aria-description="Green shows target speed. Coral shows actual speed.">
     <svg viewBox={`0 0 ${speedChartWidth} ${speedChartHeight}`} preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <linearGradient id={`${gradientId}-line`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={speedChartHeight}>
@@ -127,7 +128,7 @@ function SmartSpeedChart({ speed, routeKm, routeSeconds, elapsed, actual }: {
   </figure>;
 }
 
-export default function RunPlaybackView({ cityId, routeIndex, cityName: cityNameOverride, categoryLabel, routeOverride, musicRef, musicTrack, onExit, onComplete, requireFullRoute = false, useActualStats = true, demoCompleteSignal = 0, trackTeamMileage = false, initialSpeed, coinRewards }: RunPlaybackViewProps) {
+export default function RunPlaybackView({ cityId, routeIndex, cityName: cityNameOverride, categoryLabel, hillTraining, routeOverride, musicRef, musicTrack, onExit, onComplete, requireFullRoute = false, useActualStats = true, demoCompleteSignal = 0, trackTeamMileage = false, initialSpeed, coinRewards }: RunPlaybackViewProps) {
   const [isPlaying, setIsPlaying] = useState(true);
   const [{ distance, time, teamMeters, speed, speedSamples }, setProgress] = useState({
     distance: 0, time: 0, teamMeters: 0, speed: initialSpeed, speedSamples: [] as SpeedSample[],
@@ -145,7 +146,7 @@ export default function RunPlaybackView({ cityId, routeIndex, cityName: cityName
   const route = routeOverride ?? getRouteData(cityId, routeIndex);
   const journeyRoute = getJourneyCity(cityId)?.routes.find(item => item.order === routeIndex);
   const medalNames = journeyRoute ? getMedalLandmarks(journeyRoute) : [];
-  const cityName = cityNameOverride ?? city?.name ?? '城市';
+  const cityName = cityNameOverride ?? city?.name ?? 'City';
   const category = categoryLabel ?? routeOverride?.category ?? getRouteCategory(cityName, routeIndex);
   const playbackTitle = route.title.replace(/\s*·\s*/g, ' ');
   const plannedDistance = Number(route.distance) || 0;
@@ -153,7 +154,7 @@ export default function RunPlaybackView({ cityId, routeIndex, cityName: cityName
   const currentKmh = speed ? getRunSpeedKmh(speed, time, plannedDistance, plannedDuration) : MILEAGE_METERS_PER_SECOND * 3.6;
   const routeProgress = Math.min(1, time / (plannedDuration || 300));
   // The incline training preview climbs from level 1 to 9, then eases back down.
-  const inclineLevel = categoryLabel === '坡度训练' ? 1 + Math.round(8 * Math.sin(Math.PI * routeProgress)) : 1;
+  const inclineLevel = hillTraining ? 1 + Math.round(8 * Math.sin(Math.PI * routeProgress)) : 1;
   const routeFinished = !requireFullRoute || distance >= plannedDistance;
   const manuallySimulated = !!coinEvidence && coinEvidence.source !== 'playback';
   const simulatedPartial = manuallySimulated && !isCoinRouteComplete({ ...coinEvidence, plannedMeters: Math.round(plannedDistance * 1000) });
@@ -210,7 +211,7 @@ export default function RunPlaybackView({ cityId, routeIndex, cityName: cityName
     };
   }, [distance, plannedDistance, plannedDuration, time, requireFullRoute, useActualStats, speed]);
 
-  const todayDateStr = new Date().toLocaleDateString('zh-CN', {
+  const todayDateStr = new Date().toLocaleDateString('en-US', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit'
@@ -243,13 +244,13 @@ export default function RunPlaybackView({ cityId, routeIndex, cityName: cityName
   };
 
   return (
-    <div lang="zh-CN" className={`${styles.player} relative h-full w-full overflow-hidden bg-[#05070A] font-sans text-white`} aria-label={`${cityName}${route.title}跑步界面`}>
+    <div lang="en-US" className={`${styles.player} relative h-full w-full overflow-hidden bg-[#05070A] font-sans text-white`} aria-label={`Workout: ${cityName}, ${route.title}`}>
       <div ref={sceneryHostRef} className={styles.sceneryVideo} data-status={sceneryStatus} aria-hidden="true">
         <img src={resolveLocalImage(routeOverride?.coverImage) ?? runSceneryPoster} alt="" />
       </div>
       <div className={styles.shade} aria-hidden="true" />
       <header className={`${styles.header} absolute inset-x-0 top-0 z-10`} inert={showSpeedPicker || undefined}>
-        <button type="button" onClick={finishRun} className={styles.backButton} aria-label="返回并查看结算" aria-haspopup="dialog">
+        <button type="button" onClick={finishRun} className={styles.backButton} aria-label="End workout and view summary" aria-haspopup="dialog">
           <ChevronLeft size={22} aria-hidden="true" />
         </button>
         <p className={styles.routeHeading} title={`${category} ${playbackTitle}`}>
@@ -261,20 +262,20 @@ export default function RunPlaybackView({ cityId, routeIndex, cityName: cityName
         {!showSummary && !showRunActions && coinRewards?.tracking && (
           <CoinRewardBadge {...coinMileageCounter(liveEvidence.meters)} className={styles.coinFloat} variant="live" />
         )}
-        {!isPlaying && !showSummary && <p className={styles.pausedLabel} role="status">运动已暂停</p>}
-        <dl className={styles.metrics} aria-label="运动数据">
-          <div className={styles.elapsedTime}><dt>时间</dt><dd>{formatTime(time)}</dd></div>
-          <div><dt>速度 <small>km/h</small></dt><dd>{Number(currentKmh.toFixed(1))}</dd></div>
-          <div><dt>坡度</dt><dd>{inclineLevel}</dd></div>
-          <div><dt>千卡</dt><dd>{Math.round(distance * 65)}</dd></div>
+        {!isPlaying && !showSummary && <p className={styles.pausedLabel} role="status">Workout paused</p>}
+        <dl className={styles.metrics} aria-label="Workout stats">
+          <div className={styles.elapsedTime}><dt>Time</dt><dd>{formatTime(time)}</dd></div>
+          <div><dt>Speed <small>km/h</small></dt><dd>{Number(currentKmh.toFixed(1))}</dd></div>
+          <div><dt>Incline</dt><dd>{inclineLevel}</dd></div>
+          <div><dt>Calories</dt><dd>{Math.round(distance * 65)}</dd></div>
         </dl>
         {!showSummary && musicTrack && <RunPlaybackMusic audioRef={musicRef} track={musicTrack} runActive={runActive} />}
         {runActive && sceneryStatus === 'loading' && (
-          <p className={styles.sceneryNotice} role="status">正在加载视频…</p>
+          <p className={styles.sceneryNotice} role="status">Loading video...</p>
         )}
         {runActive && sceneryStatus === 'retry' && (
           <button className={`${styles.sceneryNotice} ${styles.sceneryRetry}`} type="button" onClick={reloadScenery}>
-            <RotateCw size={17} aria-hidden="true" />重新加载画面
+            <RotateCw size={17} aria-hidden="true" />Retry video
           </button>
         )}
         {speed?.mode === 'smart' && !showSummary && <SmartSpeedChart speed={speed} routeKm={plannedDistance} routeSeconds={plannedDuration} elapsed={time} actual={speedSamples} />}
@@ -282,20 +283,20 @@ export default function RunPlaybackView({ cityId, routeIndex, cityName: cityName
           <div className={styles.playbackControls}>
             {!showRunActions && <>
               <div className={styles.mediaControls}>
-                <button type="button" disabled>高清</button>
-                <button type="button" aria-label="全屏" disabled><Maximize2 size={18} aria-hidden="true" /></button>
-                <button type="button" aria-label="投屏" disabled><Airplay size={18} aria-hidden="true" /></button>
+                <button type="button" disabled>HD</button>
+                <button type="button" aria-label="Fullscreen" disabled><Maximize2 size={18} aria-hidden="true" /></button>
+                <button type="button" aria-label="Cast" disabled><Airplay size={18} aria-hidden="true" /></button>
               </div>
               <button ref={speedControlRef} type="button"
-                aria-label="调整跑步速度" aria-haspopup="dialog" title={speed?.mode === 'smart' ? '智能变速' : '自定义速度'}
+                aria-label="Adjust speed" aria-haspopup="dialog" title={speed?.mode === 'smart' ? 'Smart Pace' : 'Manual Speed'}
                 onClick={() => setShowSpeedPicker(true)}>
-                速度
+                Speed
               </button>
             </>}
             <button
               type="button"
               className={styles.quickPause}
-              aria-label={isPlaying ? '暂停跑步' : '继续跑步'}
+              aria-label={isPlaying ? 'Pause workout' : 'Resume workout'}
               aria-haspopup={isPlaying ? 'dialog' : undefined}
               onClick={toggleRunPause}
             >
@@ -313,16 +314,16 @@ export default function RunPlaybackView({ cityId, routeIndex, cityName: cityName
           <header className={styles.pauseHeader}>
             <span className={styles.pauseMark} aria-hidden="true"><Pause size={18} /></span>
             <div>
-              <h2 id={runActionsTitleId}>运动已暂停</h2>
+              <h2 id={runActionsTitleId}>Workout paused</h2>
               <p>{cityName} · {route.title}</p>
             </div>
-            <button type="button" className={styles.closePause} aria-label="关闭暂停提示" onClick={() => setShowRunActions(false)}>
+            <button type="button" className={styles.closePause} aria-label="Close pause menu" onClick={() => setShowRunActions(false)}>
               <X size={18} aria-hidden="true" />
             </button>
           </header>
           <div className={styles.decisionButtons}>
-            <button type="button" className={styles.endDecision} onClick={finishRun}>结束运动</button>
-            <button type="button" className={styles.primaryDecision} onClick={toggleRunPause}><Play size={15} aria-hidden="true" />继续跑步</button>
+            <button type="button" className={styles.endDecision} onClick={finishRun}>End workout</button>
+            <button type="button" className={styles.primaryDecision} onClick={toggleRunPause}><Play size={15} aria-hidden="true" />Resume workout</button>
           </div>
         </Modal>
       )}
@@ -331,36 +332,36 @@ export default function RunPlaybackView({ cityId, routeIndex, cityName: cityName
         <Modal labelId={runSummaryTitleId} className={styles.summaryDialog} backdropClassName={styles.summaryBackdrop}>
           <header className={styles.summaryHeader}>
             <div className={styles.summaryHeading}>
-              <h2 id={runSummaryTitleId}>{simulatedPartial ? '运动已结束' : routeFinished ? '路线已完成' : '路线尚未完成'}</h2>
+              <h2 id={runSummaryTitleId}>{simulatedPartial ? 'Workout ended' : routeFinished ? 'Route complete' : 'Route incomplete'}</h2>
               <p className={styles.summaryRoute}>{cityName} · {route.title}</p>
             </div>
             <span className={styles.summaryDate}>{todayDateStr}</span>
           </header>
 
-          <div className={styles.summaryBody} tabIndex={0} role="region" aria-label="运动明细">
+          <div className={styles.summaryBody} tabIndex={0} role="region" aria-label="Workout summary">
             <dl className={styles.summaryStats}>
               <div>
-                <dt>实际里程</dt>
+                <dt>Distance</dt>
                 <dd>{result.distance.toFixed(2)} <small>km</small></dd>
               </div>
               <div>
-                <dt>路线时长</dt>
+                <dt>Time</dt>
                 <dd>{formatTime(result.duration)}</dd>
               </div>
               <div>
-                <dt>实际消耗</dt>
+                <dt>Calories</dt>
                 <dd>{result.calories} <small>kcal</small></dd>
               </div>
             </dl>
 
             {coinRewards?.demo && !requireFullRoute && (manuallySimulated
-              ? <small className={styles.coinDemoNote}>本次为模拟有效运动</small>
+              ? <small className={styles.coinDemoNote}>Simulated workout</small>
               : <div className={styles.coinDemoActions}>
-                <button type="button" onClick={() => simulateCoinWorkout(false)}>模拟运动 1 km</button>
-                <button type="button" onClick={() => simulateCoinWorkout(true)}>模拟通关</button>
+                <button type="button" onClick={() => simulateCoinWorkout(false)}>Simulate 1 km</button>
+                <button type="button" onClick={() => simulateCoinWorkout(true)}>Simulate finish</button>
               </div>)}
-            {earnsMedals && medalNames.length > 0 && <section className={styles.summaryMedals} aria-label="获得景点勋章">
-              <h3><Award size={14} aria-hidden="true" /> 获得景点勋章</h3>
+            {earnsMedals && medalNames.length > 0 && <section className={styles.summaryMedals} aria-label="Landmark medals earned">
+              <h3><Award size={14} aria-hidden="true" /> Landmark medals earned</h3>
               <ul>
                 {medalNames.map(name => (
                   <li key={name}>
@@ -379,13 +380,13 @@ export default function RunPlaybackView({ cityId, routeIndex, cityName: cityName
                 if (routeFinished) onComplete(result, coinEvidence);
                 else onExit();
               }}>
-                {routeFinished ? '完成' : '返回路线详情'}
+                {routeFinished ? 'Done' : 'Back to route details'}
               </button>
               {!routeFinished && !simulatedPartial && <button type="button" onClick={() => {
                 setShowSummary(false);
                 setIsPlaying(true);
               }}>
-                继续这条路线 <ArrowRight size={15} aria-hidden="true" />
+                Resume route <ArrowRight size={15} aria-hidden="true" />
               </button>}
             </div>
           </footer>

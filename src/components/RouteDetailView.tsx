@@ -37,7 +37,7 @@ function renderCommentEntry(comment: RouteComment, index: number) {
     <article key={index} className={styles.reviewEntry}>
       <div className={styles.reviewAuthor}>
         <span className={styles.reviewAvatar}><UserRound size={20} aria-hidden="true" /></span>
-        <div><strong>我</strong><time dateTime={comment.createdAt}>{new Date(comment.createdAt).toLocaleString('zh-CN', { hour12: false })}</time></div>
+        <div><strong>You</strong><time dateTime={comment.createdAt}>{new Date(comment.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</time></div>
       </div>
       <p>{comment.text}</p>
     </article>
@@ -70,17 +70,17 @@ export default function RouteDetailView({ cityId, routeIndex, image, routeOverri
   const routeComments = comments[routeKey] ?? [];
   const landmarks = routeData.spots.split(/\s*[—→]\s*/).filter(Boolean);
   const stats = [
-    { value: routeData.distance, label: '预计里程', unit: 'km' },
-    { value: routeData.duration, label: '预计时长', unit: 'min' },
-    { value: routeData.calories, label: '预计消耗', unit: 'kcal' },
-    { value: routeData.rating, label: '路线评分', unit: exampleRoute ? undefined : '分' },
+    { value: routeData.distance, label: 'Distance', unit: 'km' },
+    { value: routeData.duration, label: 'Est. time', unit: 'min' },
+    { value: routeData.calories, label: 'Est. calories', unit: 'kcal' },
+    { value: routeData.rating, label: 'Rating', unit: exampleRoute ? undefined : '/5' },
   ];
 
   return (
     <div className={styles.page}>
       <main className={styles.scrollArea} inert={dialogOpen || undefined}>
         <StickyHeroNav transparent>
-          <button type="button" onClick={onBack} className={styles.back} aria-label="返回">
+          <button type="button" onClick={onBack} className={styles.back} aria-label="Back">
             <ChevronLeft size={22} />
           </button>
         </StickyHeroNav>
@@ -94,7 +94,7 @@ export default function RouteDetailView({ cityId, routeIndex, image, routeOverri
         </header>
 
         <div className={styles.content}>
-          <section className={styles.summary} aria-label="路线数据">
+          <section className={styles.summary} aria-label="Route stats">
             <dl className={styles.stats}>
               {stats.map((stat, index) => (
                 <div key={stat.label} className={index === 3 ? styles.rating : undefined}>
@@ -119,30 +119,30 @@ export default function RouteDetailView({ cityId, routeIndex, image, routeOverri
           </section>
 
           <section className={styles.section} aria-labelledby="route-spots-title">
-            <h2 id="route-spots-title"><MapPin size={18} aria-hidden="true" />路线景点</h2>
+            <h2 id="route-spots-title"><MapPin size={18} aria-hidden="true" />Landmarks</h2>
             <p className={styles.spots}>{landmarks.join(' → ')}</p>
           </section>
           <section className={styles.section} aria-labelledby="route-intro-title">
-            <h2 id="route-intro-title"><AlignLeft size={18} aria-hidden="true" />路线简介</h2>
+            <h2 id="route-intro-title"><AlignLeft size={18} aria-hidden="true" />About this route</h2>
             <p>{routeData.intro}</p>
           </section>
           <section className={styles.section} aria-labelledby="route-reviews-title">
             <div className={styles.reviewsHeading}>
-              <h2 id="route-reviews-title"><MessageCircle size={18} aria-hidden="true" />路线评论<span className={styles.reviewCount}>{routeComments.length}</span></h2>
+              <h2 id="route-reviews-title"><MessageCircle size={18} aria-hidden="true" />Route reviews<span className={styles.reviewCount}>{routeComments.length}</span></h2>
             </div>
             {routeComments.length ? (
               <div>
                 {routeComments.map(renderCommentEntry)}
-                <p className={styles.reviewsEnd}>没有更多了</p>
+                <p className={styles.reviewsEnd}>End of reviews</p>
               </div>
-            ) : <div className={styles.reviewsEmpty}><MessageCircle size={26} aria-hidden="true" /><p>暂无评论，分享你的路线感受吧</p></div>}
+            ) : <div className={styles.reviewsEmpty}><MessageCircle size={26} aria-hidden="true" /><p>No reviews yet.</p></div>}
           </section>
         </div>
       </main>
 
       <footer className={styles.actions} inert={dialogOpen || undefined}>
         <button type="button" className={styles.commentButton} onClick={() => setShowComments(true)} aria-haspopup="dialog">
-          <MessageCircle size={21} aria-hidden="true" /><span>评论</span>
+          <MessageCircle size={21} aria-hidden="true" /><span>Reviews</span>
         </button>
         <button ref={startActionRef} type="button" disabled={isLocked && !unselectedCityName} data-unselected-city={!!unselectedCityName}
           aria-haspopup={unselectedCityName || chooseSpeed ? 'dialog' : undefined}
@@ -151,9 +151,9 @@ export default function RouteDetailView({ cityId, routeIndex, image, routeOverri
             else if (!isLocked && chooseSpeed) setShowSpeedPicker(true);
             else if (!isLocked) onStart();
           }}
-          className={styles.startButton} title={!unselectedCityName && isLocked ? '完成前序路线后解锁' : undefined}>
+          className={styles.startButton} title={!unselectedCityName && isLocked ? 'Finish earlier routes to unlock this one.' : undefined}>
           {unselectedCityName || isLocked ? <Lock size={18} aria-hidden="true" /> : <Play size={18} fill="currentColor" aria-hidden="true" />}
-          {unselectedCityName ? '未选择城市' : isLocked ? '未解锁 · 暂不能开始' : collectionIntent === 'collect' ? '开始收集' : collectionIntent === 'review' ? '再跑一次' : '开始跑步'}
+          {unselectedCityName ? 'City locked' : isLocked ? 'Route locked' : collectionIntent === 'collect' ? 'Run to earn medal' : collectionIntent === 'review' ? 'Run again' : 'Start run'}
         </button>
       </footer>
 
@@ -170,21 +170,21 @@ export default function RouteDetailView({ cityId, routeIndex, image, routeOverri
           <div className={styles.cityUnlockCard}>
             <div className={styles.cityUnlockHeader}>
               <h2 id={cityUnlockTitleId}>
-                {journeyComplete ? '当前城市已完成' : currentJourney ? `正在${currentJourney.name}地图奔跑` : '完成当前城市后，可选择下一站'}
+                {journeyComplete ? 'City complete' : currentJourney ? `Still exploring ${currentJourney.name}` : 'Finish this city to unlock your next stop'}
               </h2>
-              <button type="button" className={styles.cityUnlockClose} onClick={closeCityUnlock} aria-label="关闭提示"><X size={19} aria-hidden="true" /></button>
+              <button type="button" className={styles.cityUnlockClose} onClick={closeCityUnlock} aria-label="Close"><X size={19} aria-hidden="true" /></button>
             </div>
-            {currentJourney && <p>{journeyComplete ? '当前城市已完成，可以选择下一座城市了。' : `需要${currentJourney.name}地图完全解锁才能开跑当前城市`}</p>}
-            {currentJourney && <section className={styles.currentJourney} aria-label="当前城市进度">
+            {currentJourney && <p>{journeyComplete ? 'Pick your next city to keep exploring.' : `Finish all routes in ${currentJourney.name} to unlock this city.`}</p>}
+            {currentJourney && <section className={styles.currentJourney} aria-label="Current city progress">
               <CityImage src={currentJourney.image} alt="" className={styles.currentJourneyImage} loading="eager" />
               <div className={styles.currentJourneyInfo}>
                 <div><strong>{currentJourney.name}</strong><span>{Math.min(currentJourney.completed, currentJourney.total)}<small>/{currentJourney.total}</small></span></div>
-                <div className={styles.currentJourneyProgress} role="progressbar" aria-label={`${currentJourney.name}路线完成进度`} aria-valuemin={0} aria-valuemax={currentJourney.total} aria-valuenow={Math.min(currentJourney.completed, currentJourney.total)}><i style={{ width:`${currentJourney.total ? Math.min(100, currentJourney.completed / currentJourney.total * 100) : 0}%` }} /></div>
-                <small>{journeyComplete ? '全部路线已完成' : `再跑完 ${journeyRemaining} 条路线即可完成`}</small>
+                <div className={styles.currentJourneyProgress} role="progressbar" aria-label={`${currentJourney.name} route progress`} aria-valuemin={0} aria-valuemax={currentJourney.total} aria-valuenow={Math.min(currentJourney.completed, currentJourney.total)}><i style={{ width:`${currentJourney.total ? Math.min(100, currentJourney.completed / currentJourney.total * 100) : 0}%` }} /></div>
+                <small>{journeyComplete ? 'All routes complete' : `${journeyRemaining} ${journeyRemaining === 1 ? 'route' : 'routes'} left`}</small>
               </div>
             </section>}
-            {onContinueJourney && <button className={styles.cityUnlockContinue} type="button" onClick={() => { setShowCityUnlock(false); onContinueJourney(); }}>{journeyComplete ? '选择下一座城市' : `前往${currentJourney?.name ?? '当前城市'}运动`}</button>}
-            <button className={styles.cityUnlockBrowse} type="button" onClick={closeCityUnlock}>{onContinueJourney ? '继续浏览' : '知道了'}</button>
+            {onContinueJourney && <button className={styles.cityUnlockContinue} type="button" onClick={() => { setShowCityUnlock(false); onContinueJourney(); }}>{journeyComplete ? 'Pick your next city' : `Continue ${currentJourney?.name ?? 'this city'}`}</button>}
+            <button className={styles.cityUnlockBrowse} type="button" onClick={closeCityUnlock}>{onContinueJourney ? 'Keep browsing' : 'Got it'}</button>
           </div>
         </Modal>
       </div>}
@@ -193,12 +193,12 @@ export default function RouteDetailView({ cityId, routeIndex, image, routeOverri
         <div className={styles.modalLayer}>
           <Modal labelId={commentTitleId} onClose={() => setShowComments(false)} className={styles.commentSheet}>
             <div className={styles.commentHeader}>
-              <h2 id={commentTitleId}>路线评论</h2>
-              <button type="button" onClick={() => setShowComments(false)} aria-label="关闭评论"><X size={20} /></button>
+              <h2 id={commentTitleId}>Route reviews</h2>
+              <button type="button" onClick={() => setShowComments(false)} aria-label="Close reviews"><X size={20} /></button>
             </div>
             <p className={styles.commentRoute}>{routeData.title}</p>
             <div className={styles.commentList} aria-live="polite">
-              {routeComments.length ? routeComments.map(renderCommentEntry) : <div className={styles.empty}><MessageCircle size={28} aria-hidden="true" /><p>暂无评论，分享你的路线感受吧</p></div>}
+              {routeComments.length ? routeComments.map(renderCommentEntry) : <div className={styles.empty}><MessageCircle size={28} aria-hidden="true" /><p>No reviews yet.</p></div>}
             </div>
             <form onSubmit={event => {
               event.preventDefault();
@@ -208,9 +208,9 @@ export default function RouteDetailView({ cityId, routeIndex, image, routeOverri
               setComments(previous => ({ ...previous, [routeKey]: [...(previous[routeKey] ?? []), comment] }));
               setDrafts(previous => ({ ...previous, [routeKey]: '' }));
             }}>
-              <label htmlFor={commentInputId}>写评论</label>
-              <textarea id={commentInputId} tabIndex={0} value={draft} onChange={event => setDrafts(previous => ({ ...previous, [routeKey]: event.target.value }))} maxLength={500} rows={3} placeholder="这条路线给你留下了什么印象？" />
-              <div className={styles.commentSubmit}><span>{draft.length}/500 · 仅本次预览可见</span><button type="submit" disabled={!draft.trim()}>发布（演示）</button></div>
+              <label htmlFor={commentInputId}>Write a review</label>
+              <textarea id={commentInputId} tabIndex={0} value={draft} onChange={event => setDrafts(previous => ({ ...previous, [routeKey]: event.target.value }))} maxLength={500} rows={3} placeholder="What did you think of this route?" />
+              <div className={styles.commentSubmit}><span>{draft.length}/500 · Visible only in this preview</span><button type="submit" disabled={!draft.trim()}>Post review</button></div>
             </form>
           </Modal>
         </div>
