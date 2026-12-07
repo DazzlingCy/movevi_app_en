@@ -42,7 +42,12 @@
   padding: max(12px, env(safe-area-inset-top, 0px)) 14px 12px;
 }
 .homeBar :global(.home-destination-actions) { min-width: 0; }
-.homeBar :global(.home-city-list-entry) { flex: none; }
+.homeBar :global(.home-city-list-entry) {
+  flex: 0 1 auto;
+  padding-block: 4px;
+  line-height: 1.15;
+  text-align: center;
+}
 .content {
   max-width: 550px;
   margin: 0 auto;

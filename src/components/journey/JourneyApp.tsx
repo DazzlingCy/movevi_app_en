@@ -280,10 +280,11 @@ type ActivityRouteTarget = {
 };
 
 function HomeRunModeButton({ modeName, onClick }: { modeName?: string; onClick: () => void }) {
+  const label = modeName ?? 'Run Modes';
   return (
-    <button className="home-run-mode-entry" type="button" aria-label={modeName ? `Run modes: ${modeName}` : 'Run Modes'} aria-haspopup="dialog" title="Run Modes" onClick={onClick}>
+    <button className="home-run-mode-entry" type="button" aria-label={modeName ? `${modeName}, change run mode` : label} aria-haspopup="dialog" title={label} onClick={onClick}>
       <SlidersHorizontal aria-hidden="true" />
-      <span className="home-run-mode-label" aria-hidden="true">Run Modes</span>
+      <span className="home-run-mode-label" aria-hidden="true">{label}</span>
     </button>
   );
 }
