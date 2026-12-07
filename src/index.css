@@ -1590,8 +1590,8 @@ body { background: var(--bg); }
 .world-leaderboard-entry small { color: #a1a6b3; font-size: 8px; font-weight: 600; }
 .world-leaderboard-entry strong { color: #f3f4f8; font-size: 12px; font-variant-numeric: tabular-nums; }
 .leaderboard-page {
-  --rank-accent: #8f96ff;
-  --rank-accent-rgb: 143, 150, 255;
+  --rank-accent: #63d9ad;
+  --rank-accent-rgb: 99, 217, 173;
   position: relative;
   height: 100%;
   overflow-y: auto;
@@ -1655,9 +1655,7 @@ body { background: var(--bg); }
 .leaderboard-current > div { min-width: 0; display: grid; gap: 3px; }
 .leaderboard-current > div small { color: #747a86; font-size: 7px; }
 .leaderboard-current > div strong { font-size: 11px; font-weight: 650; }
-.leaderboard-current > p { display: grid; justify-items: end; gap: 3px; margin: 0; }
-.leaderboard-current > p strong { color: var(--rank-accent); font: 700 18px/1 var(--font-display); font-variant-numeric: tabular-nums; }
-.leaderboard-current > p span { color: #6e7480; font-size: 7px; }
+.leaderboard-current__level { color: var(--rank-accent); font: 700 18px/1 var(--font-display); font-variant-numeric: tabular-nums; }
 
 .leaderboard-rules-backdrop { position: fixed; z-index: 80; inset: 0 auto 0 50%; width: min(100%, 430px); display: flex; align-items: flex-end; padding: 16px; background: rgba(0,0,0,.7); backdrop-filter: blur(8px); transform: translateX(-50%); }
 .leaderboard-rules { width: 100%; padding: 18px; border: 1px solid rgba(var(--rank-accent-rgb), .2); border-radius: 24px; background: #11131a; box-shadow: 0 24px 80px rgba(0,0,0,.55); }

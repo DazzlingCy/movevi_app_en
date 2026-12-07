@@ -1,13 +1,11 @@
 import { useState } from 'react';
-import { Activity, ChevronLeft, Footprints, Info, Trophy, X } from 'lucide-react';
+import { ChevronLeft, Info, Trophy, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 
 interface LeaderboardViewProps {
   onBack: () => void;
   currentLevel: number;
 }
-
-type EquipmentCategory = 'treadmill' | 'walking-pad';
 
 type LeaderboardUser = {
   id: number;
@@ -27,68 +25,34 @@ const avatars = [
   'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&q=80&w=160&h=160'
 ];
 
-const leaderboardData: Record<EquipmentCategory, LeaderboardUser[]> = {
-  treadmill: [
-    { id: 1, name: 'Aurora Stride', avatar: avatars[0], level: 186 },
-    { id: 2, name: 'City Explorer', avatar: avatars[1], level: 174 },
-    { id: 3, name: 'Chasing Starlight', avatar: avatars[2], level: 168 },
-    { id: 4, name: 'Night Runner', avatar: avatars[3], level: 151 },
-    { id: 5, name: 'Wind Runner', avatar: avatars[4], level: 146 },
-    { id: 6, name: 'Around the World', avatar: avatars[5], level: 139 },
-    { id: 7, name: 'Aztec', avatar: avatars[6], level: 128 },
-    { id: 8, name: 'Beyond Limits', avatar: avatars[7], level: 116 }
-  ],
-  'walking-pad': [
-    { id: 11, name: 'Cloud Walker', avatar: avatars[4], level: 172 },
-    { id: 12, name: '10K Steps', avatar: avatars[2], level: 165 },
-    { id: 13, name: 'Light Stride', avatar: avatars[6], level: 157 },
-    { id: 14, name: 'City Stroller', avatar: avatars[0], level: 143 },
-    { id: 15, name: 'Keep Moving', avatar: avatars[7], level: 132 },
-    { id: 16, name: 'Sunrise Walker', avatar: avatars[1], level: 124 },
-    { id: 17, name: 'One More Step', avatar: avatars[5], level: 118 },
-    { id: 18, name: 'Step Champ', avatar: avatars[3], level: 109 }
-  ]
-};
+const leaderboardData: LeaderboardUser[] = [
+  { id: 11, name: 'Cloud Walker', avatar: avatars[4], level: 172 },
+  { id: 12, name: '10K Steps', avatar: avatars[2], level: 165 },
+  { id: 13, name: 'Light Stride', avatar: avatars[6], level: 157 },
+  { id: 14, name: 'City Stroller', avatar: avatars[0], level: 143 },
+  { id: 15, name: 'Keep Moving', avatar: avatars[7], level: 132 },
+  { id: 16, name: 'Sunrise Walker', avatar: avatars[1], level: 124 },
+  { id: 17, name: 'One More Step', avatar: avatars[5], level: 118 },
+  { id: 18, name: 'Step Champ', avatar: avatars[3], level: 109 }
+];
 
-const equipmentTabs = [
-  { id: 'treadmill', label: 'Treadmill', icon: Activity, previewRank: 142 },
-  { id: 'walking-pad', label: 'Walking Pad', icon: Footprints, previewRank: 186 }
-] as const;
+export const GLOBAL_PREVIEW_RANK = 186;
 
 export default function LeaderboardView({ onBack, currentLevel }: LeaderboardViewProps) {
   const [showRules, setShowRules] = useState(false);
-  const [category, setCategory] = useState<EquipmentCategory>('treadmill');
-  const selectedEquipment = category === 'treadmill' ? equipmentTabs[0] : equipmentTabs[1];
-  const ranking = [...leaderboardData[category]].sort((a, b) => b.level - a.level);
-  const currentRank = selectedEquipment.previewRank;
+  const ranking = [...leaderboardData].sort((a, b) => b.level - a.level);
+  const currentRank = GLOBAL_PREVIEW_RANK;
   const podiumOrder = [ranking[1], ranking[0], ranking[2]];
 
   return (
-    <main className={`leaderboard-page leaderboard-page--${category}`} id="main-content">
+    <main className="leaderboard-page" id="main-content">
       <header className="leaderboard-header">
         <button type="button" onClick={onBack} aria-label="Back to World"><ChevronLeft /></button>
         <div><h1>Global Leaderboard</h1></div>
         <button type="button" onClick={() => setShowRules(true)} aria-label="View leaderboard rules"><Info /><span>Rules</span></button>
       </header>
 
-      <div className="leaderboard-tabs" role="group" aria-label="Device type">
-        {equipmentTabs.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(id)}>
-            <Icon aria-hidden="true" /><span>{label}</span>
-          </button>
-        ))}
-      </div>
-
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.section
-          className="leaderboard-ranking"
-          key={category}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.2 }}
-          aria-label={`${selectedEquipment.label} leaderboard`}
-        >
+      <section className="leaderboard-ranking" aria-label="Global rankings">
           <div className="leaderboard-podium">
             {podiumOrder.map((user, podiumIndex) => {
               const rank = podiumIndex === 0 ? 2 : podiumIndex === 1 ? 1 : 3;
@@ -115,14 +79,13 @@ export default function LeaderboardView({ onBack, currentLevel }: LeaderboardVie
               </motion.article>
             ))}
           </div>
-        </motion.section>
-      </AnimatePresence>
+      </section>
 
       <aside className="leaderboard-current" aria-label={`Your rank: ${currentRank}. World level: ${currentLevel}.`}>
         <b>{currentRank}</b>
         <span className="leaderboard-current__avatar" aria-hidden="true">Y</span>
         <div><strong>Your rank</strong></div>
-        <p><strong>LV.{currentLevel}</strong><span>World level</span></p>
+        <strong className="leaderboard-current__level">LV.{currentLevel}</strong>
       </aside>
 
       <AnimatePresence>
@@ -142,8 +105,7 @@ export default function LeaderboardView({ onBack, currentLevel }: LeaderboardVie
               <header><div><small>Leaderboard rules</small><h2 id="leaderboard-rules-title">How rankings work</h2></div><button type="button" onClick={() => setShowRules(false)} aria-label="Close rules"><X /></button></header>
               <ol>
                 <li><b>01</b><p><strong>World level comes first</strong><span>Complete a new country or region to move up one level.</span></p></li>
-                <li><b>02</b><p><strong>Separate device rankings</strong><span>Treadmills and walking pads have separate leaderboards.</span></p></li>
-                <li><b>03</b><p><strong>Distance breaks ties</strong><span>At the same level, runners with more total distance rank higher.</span></p></li>
+                <li><b>02</b><p><strong>Distance breaks ties</strong><span>At the same level, runners with more total distance rank higher.</span></p></li>
               </ol>
             </motion.section>
           </motion.div>

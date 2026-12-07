@@ -19,7 +19,7 @@ import { getWeightPlanRewardAmount, type WeightPlanRewardRecord } from '../../li
 import CityRoutesView, { type CityRouteListItem } from '../CityRoutesView';
 import EventsTab from '../EventsTab';
 import JourneyLevelView from '../JourneyLevelView';
-import LeaderboardView from '../LeaderboardView';
+import LeaderboardView, { GLOBAL_PREVIEW_RANK } from '../LeaderboardView';
 import MedalLotteryView from '../MedalLotteryView';
 import OnlineSupportView from '../OnlineSupportView';
 import MyDevicesView from '../MyDevicesView';
@@ -1184,9 +1184,9 @@ function MapPage({ state, totals, onOpenCity, onCities, onLeaderboard, onCountry
               <span><small>World Level</small><strong>LV.{countryLevel.level} <b>/{countryLevel.maxLevel}</b></strong></span>
               <ChevronRight aria-hidden="true" />
             </button>
-            <button className="world-globe-action world-leaderboard-entry" type="button" onClick={onLeaderboard} aria-label="View the global leaderboard. Your current rank is 142.">
+            <button className="world-globe-action world-leaderboard-entry" type="button" onClick={onLeaderboard} aria-label={`View the global leaderboard. Your current rank is ${GLOBAL_PREVIEW_RANK}.`}>
               <i aria-hidden="true"><Trophy /></i>
-              <span><small>Global Rank</small><strong>142</strong></span>
+              <span><small>Global Rank</small><strong>{GLOBAL_PREVIEW_RANK}</strong></span>
             </button>
           </div>}
         </div>
